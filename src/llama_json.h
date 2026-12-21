@@ -1,0 +1,15 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+#ifndef IDE_LLAMA_JSON_H
+#define IDE_LLAMA_JSON_H
+#include "json.h"
+typedef struct {
+    size_t content_len;
+    int has_content, finished, truncated, remote_error;
+} ide_llama_reply;
+/* One text-only choice (index 0), full message or streaming delta.
+ * Caller owns disjoint token/output buffers. No remote error text exposed.
+ * Return -1 on invalid/unsupported protocol, 0 on valid reply or remote error.
+ * Streaming caller must separately validate finish state and SSE [DONE]. */
+int ide_llama_decode(const char *,size_t,int streaming,ide_json_token *,size_t,
+    char *,size_t,ide_llama_reply *);
+#endif

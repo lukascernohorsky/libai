@@ -1,0 +1,61 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+#include "llama_json.h"
+#include "json_strings.h"
+static size_t field(const char *p,const ide_json_token *t,size_t obj,const char *name)
+{
+    if(t[obj].kind!=IDE_JSON_OBJECT) return 0;
+    for(size_t i=obj+1;i<t[obj].next;i=t[i+1].next)
+        if(key(p,t[i],name)) return i+1;
+    return 0;
+}
+int ide_llama_decode(const char *p,size_t n,int streaming,ide_json_token *t,size_t cap,
+    char *content,size_t cc,ide_llama_reply *out)
+{
+    if(!out) return -1;
+    *out=(ide_llama_reply){0};
+    if(cap>1024u) cap=1024u;
+    size_t count;
+    if(ide_json_parse(p,n,t,cap,&count) || t[0].kind!=IDE_JSON_OBJECT ||
+        unique_keys(p,t,count)) return -1;
+    size_t choices=field(p,t,0,"choices"), error=field(p,t,0,"error");
+    if(error) {
+        if(choices || t[error].kind!=IDE_JSON_OBJECT) return -1;
+        out->remote_error=1;
+        return 0;
+    }
+    if(!choices || t[choices].kind!=IDE_JSON_ARRAY) return -1;
+    size_t item=choices+1;
+    if(item>=t[choices].next || t[item].kind!=IDE_JSON_OBJECT ||
+        t[item].next!=t[choices].next) return -1;
+    size_t index=field(p,t,item,"index");
+    if(!index || t[index].kind!=IDE_JSON_NUMBER ||
+        t[index].end-t[index].start!=1 || p[t[index].start]!='0') return -1;
+    size_t msg=field(p,t,item,streaming?"delta":"message");
+    if(!msg || t[msg].kind!=IDE_JSON_OBJECT ||
+        field(p,t,item,streaming?"message":"delta")) return -1;
+    size_t reason=field(p,t,item,"finish_reason");
+    ide_llama_reply v={0};
+    if(!reason) return -1;
+    if(t[reason].kind!=IDE_JSON_NULL) {
+        if(t[reason].kind!=IDE_JSON_STRING) return -1;
+        if(key(p,t[reason],"length") || key(p,t[reason],"content_filter"))
+            v.truncated=1;
+        else if(!key(p,t[reason],"stop")) return -1;
+        v.finished=1;
+    }
+    size_t role=field(p,t,msg,"role");
+    if(role && (t[role].kind!=IDE_JSON_STRING || !key(p,t[role],"assistant")))
+        return -1;
+    size_t tools=field(p,t,msg,"tool_calls"), function=field(p,t,msg,"function_call");
+    if((tools && t[tools].kind!=IDE_JSON_NULL) ||
+        (function && t[function].kind!=IDE_JSON_NULL)) return -1;
+    size_t data=field(p,t,msg,"content");
+    if(data && t[data].kind!=IDE_JSON_NULL) {
+        if(decode(p,t[data],content,cc,&v.content_len)) return -1;
+        v.has_content=1;
+    }
+    if(!streaming && (!v.has_content || !v.finished || !role)) return -1;
+    if(streaming && !v.has_content && !v.finished && !role) return -1;
+    *out=v;
+    return 0;
+}

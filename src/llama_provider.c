@@ -1,0 +1,191 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+#include "llama_provider.h"
+#include "http.h"
+#include "chat_request.h"
+#include "llama_json.h"
+#include "json_strings.h"
+#include "sse.h"
+#include <stdlib.h>
+#include <string.h>
+typedef struct { char *data; size_t len; } response;
+static ide_provider_result http_result(ide_http_result rc,long status,const ide_provider_request *request)
+{
+    switch(rc) {
+    case IDE_HTTP_OK: return IDE_PROVIDER_OK;
+    case IDE_HTTP_INVALID: return IDE_PROVIDER_INVALID;
+    case IDE_HTTP_CANCELLED: return IDE_PROVIDER_CANCELLED;
+    case IDE_HTTP_STATUS:
+        if(request->error) request->error->http_status=status;
+        return IDE_PROVIDER_HTTP_STATUS;
+    case IDE_HTTP_LIMIT: return IDE_PROVIDER_LIMIT;
+    case IDE_HTTP_SINK: return IDE_PROVIDER_SINK;
+    case IDE_HTTP_TIMEOUT: return IDE_PROVIDER_TIMEOUT;
+    default: return IDE_PROVIDER_TRANSPORT;
+    }
+}
+static int collect(const char *p,size_t n,void *arg)
+{
+    response *r=arg;
+    if(n>IDE_JSON_MAX_BYTES-r->len) return -1;
+    memcpy(r->data+r->len,p,n);
+    r->len+=n;
+    return 0;
+}
+
+static size_t field(const char *p,const ide_json_token *t,size_t obj,const char *name)
+{
+    if(t[obj].kind!=IDE_JSON_OBJECT) return 0;
+    for(size_t i=obj+1;i<t[obj].next;i=t[i+1].next)
+        if(key(p,t[i],name)) return i+1;
+    return 0;
+}
+static ide_provider_result list_decode(const response *r,const ide_provider_request *q,
+    ide_provider_sink sink,void *arg)
+{
+    ide_json_token *t=malloc(4096u*sizeof *t);
+    if(!t) return IDE_PROVIDER_MEMORY;
+    const char *p=r->data;
+    size_t count;
+    char name[1024];
+    ide_provider_result result=IDE_PROVIDER_PROTOCOL;
+    if(ide_json_parse(p,r->len,t,4096,&count) || t[0].kind!=IDE_JSON_OBJECT ||
+        unique_keys(p,t,count)) goto done;
+    size_t array=field(p,t,0,"data"),error=field(p,t,0,"error");
+    if(error) {
+        if(!array && t[error].kind==IDE_JSON_OBJECT) result=IDE_PROVIDER_REMOTE;
+        goto done;
+    }
+    if(!array || t[array].kind!=IDE_JSON_ARRAY) goto done;
+    /* Validate every entry before emitting any model. */
+    for(int pass=0;pass<2;++pass) {
+        for(size_t i=array+1;i<t[array].next;i=t[i].next) {
+            if(ide_cancelled(q->cancel)) {result=IDE_PROVIDER_CANCELLED;goto done;}
+            size_t id=field(p,t,i,"id"),n;
+            if(!id || decode(p,t[id],name,sizeof name,&n) || !n) goto done;
+            for(size_t j=0;j<n;++j)
+                if((unsigned char)name[j]<32 || name[j]==127) goto done;
+            if(pass && sink(IDE_PROVIDER_MODEL,(ide_provider_text){name,n},arg)) {
+                result=IDE_PROVIDER_SINK;goto done;
+            }
+        }
+    }
+    result=IDE_PROVIDER_OK;
+done:
+    free(t);
+    return ide_cancelled(q->cancel)?IDE_PROVIDER_CANCELLED:result;
+}
+static ide_provider_result models(void *ctx,const ide_provider_request *q,
+    ide_provider_sink sink,void *arg)
+{
+    const ide_llama_config *cfg=ctx;
+    if(!cfg || !cfg->models_url || cfg->timeout_ms<=0) return IDE_PROVIDER_INVALID;
+    response r={malloc(IDE_JSON_MAX_BYTES),0};
+    if(!r.data) return IDE_PROVIDER_MEMORY;
+    long status=0;
+    ide_http_result rc=ide_http_request_cancel(cfg->models_url,NULL,0,cfg->timeout_ms,
+        IDE_JSON_MAX_BYTES,collect,&r,&status,q->cancel);
+    ide_provider_result result=http_result(rc,status,q);
+    if(result==IDE_PROVIDER_OK) result=list_decode(&r,q,sink,arg);
+    free(r.data);
+    return ide_cancelled(q->cancel)?IDE_PROVIDER_CANCELLED:result;
+}
+typedef struct {
+    ide_sse framing;
+    ide_json_token *tokens;
+    char *content;
+    ide_provider_sink sink;
+    void *arg;
+    const ide_cancel *cancel;
+    ide_provider_result failure;
+    int finished,truncated;
+} stream;
+static int record(void *arg,const char *p,size_t n)
+{
+    stream *s=arg;
+    ide_llama_reply reply;
+    if(ide_cancelled(s->cancel)) {s->failure=IDE_PROVIDER_CANCELLED;return -1;}
+    if(s->finished || ide_llama_decode(p,n,1,s->tokens,1024,s->content,
+        IDE_JSON_MAX_BYTES+1u,&reply)) {
+        s->failure=IDE_PROVIDER_PROTOCOL;return -1;
+    }
+    if(reply.remote_error) {s->failure=IDE_PROVIDER_REMOTE;return -1;}
+    if(reply.has_content && reply.content_len &&
+        s->sink(IDE_PROVIDER_CONTENT,(ide_provider_text){s->content,reply.content_len},s->arg)) {
+        s->failure=IDE_PROVIDER_SINK;return -1;
+    }
+    s->finished=reply.finished;
+    s->truncated=reply.truncated;
+    if(ide_cancelled(s->cancel)) {s->failure=IDE_PROVIDER_CANCELLED;return -1;}
+    return 0;
+}
+static int receive_stream(const char *p,size_t n,void *arg)
+{
+    stream *s=arg;
+    int rc=ide_sse_feed(&s->framing,p,n,record,s);
+    if(rc && s->failure==IDE_PROVIDER_OK) s->failure=IDE_PROVIDER_PROTOCOL;
+    return rc;
+}
+static ide_provider_result chat(void *ctx,const ide_provider_request *q,
+    ide_provider_sink sink,void *arg)
+{
+    const ide_llama_config *cfg=ctx;
+    if(!cfg || !cfg->chat_url || cfg->timeout_ms<=0) return IDE_PROVIDER_INVALID;
+    int streaming=q->operation==IDE_PROVIDER_STREAM;
+    ide_provider_result result=IDE_PROVIDER_MEMORY;
+    ide_chat_message *messages=malloc(q->count*sizeof *messages);
+    char *body=malloc(IDE_JSON_MAX_BYTES+1u);
+    response r={malloc(IDE_JSON_MAX_BYTES),0};
+    char *event=streaming?malloc(IDE_JSON_MAX_BYTES):NULL;
+    char *content=malloc(IDE_JSON_MAX_BYTES+1u);
+    ide_json_token *tokens=malloc(1024u*sizeof *tokens);
+    size_t len;
+    long status=0;
+    if(!messages || !body || !r.data || !content || !tokens || (streaming && !event)) goto done;
+    for(size_t i=0;i<q->count;++i) {
+        switch(q->messages[i].role) {
+        case IDE_PROVIDER_SYSTEM: messages[i].role=IDE_CHAT_SYSTEM;break;
+        case IDE_PROVIDER_USER: messages[i].role=IDE_CHAT_USER;break;
+        case IDE_PROVIDER_ASSISTANT: messages[i].role=IDE_CHAT_ASSISTANT;break;
+        default: result=IDE_PROVIDER_INVALID;goto done;
+        }
+        messages[i].content=(ide_chat_text){q->messages[i].content.data,q->messages[i].content.len};
+    }
+    if(ide_chat_request((ide_chat_text){q->model.data,q->model.len},messages,q->count,
+        streaming,body,IDE_JSON_MAX_BYTES+1u,&len)) {result=IDE_PROVIDER_INVALID;goto done;}
+    if(streaming) {
+        stream s={0};
+        s.tokens=tokens;s.content=content;s.sink=sink;s.arg=arg;s.cancel=q->cancel;
+        ide_sse_init(&s.framing,r.data,IDE_JSON_MAX_BYTES,event,IDE_JSON_MAX_BYTES);
+        ide_http_result rc=ide_http_request_cancel(cfg->chat_url,body,len,cfg->timeout_ms,
+            IDE_JSON_MAX_BYTES,receive_stream,&s,&status,q->cancel);
+        result=http_result(rc,status,q);
+        if(rc==IDE_HTTP_SINK && s.failure!=IDE_PROVIDER_OK) result=s.failure;
+        if(result!=IDE_PROVIDER_OK) goto done;
+        if(ide_sse_finish(&s.framing) || !s.finished) {result=IDE_PROVIDER_PROTOCOL;goto done;}
+        /* A truncated/refused completion must not enter successful history. */
+        if(s.truncated) {result=IDE_PROVIDER_REMOTE;goto done;}
+    } else {
+        ide_http_result rc=ide_http_request_cancel(cfg->chat_url,body,len,cfg->timeout_ms,
+            IDE_JSON_MAX_BYTES,collect,&r,&status,q->cancel);
+        result=http_result(rc,status,q);
+        if(result!=IDE_PROVIDER_OK) goto done;
+        ide_llama_reply reply;
+        if(ide_llama_decode(r.data,r.len,0,tokens,1024,content,IDE_JSON_MAX_BYTES+1u,&reply)) {
+            result=IDE_PROVIDER_PROTOCOL;goto done;
+        }
+        if(reply.remote_error || reply.truncated) {result=IDE_PROVIDER_REMOTE;goto done;}
+        if(ide_cancelled(q->cancel)) {result=IDE_PROVIDER_CANCELLED;goto done;}
+        if(sink(IDE_PROVIDER_CONTENT,(ide_provider_text){content,reply.content_len},arg)) {
+            result=IDE_PROVIDER_SINK;goto done;
+        }
+    }
+    if(ide_cancelled(q->cancel)) {result=IDE_PROVIDER_CANCELLED;goto done;}
+    if(sink(IDE_PROVIDER_DONE,(ide_provider_text){NULL,0},arg)) result=IDE_PROVIDER_SINK;
+done:
+    free(tokens);free(content);free(event);free(r.data);free(body);free(messages);
+    return ide_cancelled(q->cancel)?IDE_PROVIDER_CANCELLED:result;
+}
+ide_provider ide_llama_provider(ide_llama_config *cfg)
+{
+    return (ide_provider){cfg,models,chat,chat};
+}

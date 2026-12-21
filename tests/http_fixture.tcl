@@ -1,0 +1,144 @@
+# SPDX-License-Identifier: Apache-2.0
+# Run the client asynchronously so the Tcl event loop can serve loopback HTTP.
+proc accept {ch addr port} {
+    fconfigure $ch -blocking 0 -translation binary -buffering none
+    fileevent $ch readable [list request $ch]
+}
+proc request {ch} {
+    global buffers
+    append buffers($ch) [read $ch]
+    set end [string first "\r\n\r\n" $buffers($ch)]
+    if {$end < 0 && ![eof $ch]} {return}
+    if {[regexp -nocase {Content-Length: ([0-9]+)} $buffers($ch) -> n] &&
+        [string length $buffers($ch)] < $end+4+$n && ![eof $ch]} {return}
+    if {[string match "GET /api/tags *" $buffers($ch)]} {
+        set body {{"models":[{"name":"abc"}]}}
+        puts -nonewline $ch "HTTP/1.1 200 OK\r\nContent-Length: [string length $body]\r\nConnection: close\r\n\r\n$body"
+    } elseif {[string match "GET /v1/models *" $buffers($ch)] ||
+        [string match "GET /bad-models *" $buffers($ch)]} {
+        set body {{"object":"list","data":[{"id":"abc"},{"id":"def"}]}}
+        if {[string match "GET /bad-models *" $buffers($ch)]} {
+            set body {{"data":[{"id":"abc"},{"id":"bad\u0000name"}]}}
+        }
+        puts -nonewline $ch "HTTP/1.1 200 OK\r\nContent-Length: [string length $body]\r\nConnection: close\r\n\r\n$body"
+    } elseif {[string match "POST /llama-* *" $buffers($ch)]} {
+        set payload [string range $buffers($ch) [expr {$end+4}] end]
+        set status "200 OK"
+        set body {}
+        if {$payload eq {{"model":"abc","messages":[{"role":"user","content":"hi"}],"stream":false}} &&
+            [string match "POST /llama-chat *" $buffers($ch)]} {
+            set body {{"choices":[{"index":0,"message":{"role":"assistant","content":"a\u0000b"},"finish_reason":"stop"}]}}
+        } elseif {$payload eq {{"model":"abc","messages":[{"role":"user","content":"hi"}],"stream":true}}} {
+            set chunk {{"choices":[{"index":0,"delta":{"content":"a\u0000b"},"finish_reason":null}]}}
+            set tail {{"choices":[{"index":0,"delta":{"content":"c"},"finish_reason":"stop"}]}}
+            set body "data: $chunk\r\n\r\n"
+            if {[string match "POST /llama-ok *" $buffers($ch)]} {
+                append body "data: $tail\n\ndata: \[DONE\]\n\n"
+            } elseif {[string match "POST /llama-missing *" $buffers($ch)]} {
+                append body "data: $tail\n\n"
+            } elseif {[string match "POST /llama-early *" $buffers($ch)]} {
+                append body "data: \[DONE\]\n\n"
+            } elseif {[string match "POST /llama-trailing *" $buffers($ch)]} {
+                append body "data: $tail\n\ndata: \[DONE\]\n\ndata: $chunk\n\n"
+            } elseif {[string match "POST /llama-length *" $buffers($ch)]} {
+                set tail [string map {stop length} $tail]
+                append body "data: $tail\n\ndata: \[DONE\]\n\n"
+            } elseif {[string match "POST /llama-error *" $buffers($ch)]} {
+                set err {{"error":{"message":"untrusted"}}}
+                append body "data: $err\n\n"
+            } elseif {[string match "POST /llama-http *" $buffers($ch)]} {
+                set status "500 Error"
+            } elseif {[string match "POST /llama-slow *" $buffers($ch)]} {
+                set tail "data: $tail\n\ndata: \[DONE\]\n\n"
+                set total [expr {[string length $body]+[string length $tail]}]
+                puts -nonewline $ch "HTTP/1.1 200 OK\r\nContent-Length: $total\r\nConnection: close\r\n\r\n$body"
+                fileevent $ch readable {}
+                unset buffers($ch)
+                after 1500 [list slow_finish $ch $tail]
+                return
+            } else {set status "400 Bad Request";set body {}}
+        } else {set status "400 Bad Request"}
+        puts -nonewline $ch "HTTP/1.1 $status\r\nContent-Length: [string length $body]\r\nConnection: close\r\n\r\n$body"
+    } elseif {[string match "POST /api/chat *" $buffers($ch)] &&
+        [string range $buffers($ch) [expr {$end+4}] end] eq {{"model":"abc","messages":[{"role":"user","content":"hi"}],"stream":false}}} {
+        set body {{"message":{"content":"a\u0000b"},"done":true}}
+        puts -nonewline $ch "HTTP/1.1 200 OK\r\nContent-Length: [string length $body]\r\nConnection: close\r\n\r\n$body"
+    } elseif {[string match "POST /gui/api/chat *" $buffers($ch)]} {
+        set payload [string range $buffers($ch) [expr {$end+4}] end]
+        set status "200 OK"
+        if {$payload eq {{"model":"abc","messages":[{"role":"user","content":"hi"}],"stream":true}}} {
+            set body "{\"message\":{\"content\":\"hello\"},\"done\":true}\n"
+        } elseif {$payload eq {{"model":"abc","messages":[{"role":"user","content":"hi"},{"role":"assistant","content":"hello"},{"role":"user","content":"again"}],"stream":true}}} {
+            set body "{\"message\":{\"content\":\"second\"},\"done\":true}\n"
+        } else {
+            set status "400 Bad Request"
+            set body {}
+        }
+        puts -nonewline $ch "HTTP/1.1 $status\r\nContent-Length: [string length $body]\r\nConnection: close\r\n\r\n$body"
+    } elseif {[string match "POST /stream* *" $buffers($ch)] &&
+        [string range $buffers($ch) [expr {$end+4}] end] eq {{"model":"abc","messages":[{"role":"user","content":"hi"}],"stream":true}}} {
+        set body "{\"message\":{\"content\":\"a\\u0000b\"},\"done\":false}\n"
+        if {[string match "POST /stream-slow *" $buffers($ch)]} {
+            set tail "{\"message\":{\"content\":\"c\"},\"done\":true}\n"
+            set total [expr {[string length $body]+[string length $tail]}]
+            puts -nonewline $ch "HTTP/1.1 200 OK\r\nContent-Length: $total\r\nConnection: close\r\n\r\n$body"
+            fileevent $ch readable {}
+            unset buffers($ch)
+            after 1500 [list slow_finish $ch $tail]
+            return
+        }
+        set status "200 OK"
+        if {[string match "POST /stream-ok *" $buffers($ch)]} {
+            append body "{\"message\":{\"content\":\"c\"},\"done\":true}\n"
+        } elseif {[string match "POST /stream-trailing *" $buffers($ch)]} {
+            append body "{\"done\":true}\n{\"done\":true}\n"
+        } elseif {[string match "POST /stream-truncated *" $buffers($ch)]} {
+            append body "{\"done\":true}"
+        } elseif {[string match "POST /stream-length *" $buffers($ch)]} {
+            append body "{\"message\":{\"content\":\"c\"},\"done\":true,\"done_reason\":\"length\"}\n"
+        } elseif {[string match "POST /stream-error *" $buffers($ch)]} {
+            append body "{\"error\":\"bad\"}\n"
+        } elseif {[string match "POST /stream-http *" $buffers($ch)]} {
+            set status "500 Error"
+            append body "{\"done\":true}\n"
+        }
+        puts -nonewline $ch "HTTP/1.1 $status\r\nContent-Length: [string length $body]\r\nConnection: close\r\n\r\n$body"
+    } elseif {[string match "POST /incomplete *" $buffers($ch)]} {
+        set body {{"message":{"content":"partial"},"done":false}}
+        puts -nonewline $ch "HTTP/1.1 200 OK\r\nContent-Length: [string length $body]\r\nConnection: close\r\n\r\n$body"
+    } elseif {[string match "GET /redirect *" $buffers($ch)]} {
+        puts -nonewline $ch "HTTP/1.1 302 Found\r\nLocation: /ok\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+    } elseif {[string match "GET /ok *" $buffers($ch)] ||
+        ([string match "POST /ok *" $buffers($ch)] && [string range $buffers($ch) [expr {$end+4}] end] eq "{}")} {
+        puts -nonewline $ch "HTTP/1.1 200 OK\r\nContent-Length: 6\r\nConnection: close\r\n\r\nabcdef"
+    } else {
+        puts -nonewline $ch "HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+    }
+    unset buffers($ch)
+    close $ch
+}
+proc slow_finish {ch tail} {
+    catch {puts -nonewline $ch $tail}
+    catch {close $ch}
+}
+proc finished {ch} {
+    if {[eof $ch]} {
+        fconfigure $ch -blocking 1
+        set ::result [catch {close $ch} msg]
+        if {$::result} {puts stderr $msg}
+    } else {puts -nonewline [read $ch]}
+}
+set server [socket -server accept -myaddr 127.0.0.1 0]
+set port [lindex [fconfigure $server -sockname] end]
+set ::env(IDE_TEST_ENDPOINT) http://127.0.0.1:$port
+if {[llength $argv] == 1} {
+    set child [open [list | [lindex $argv 0] $::env(IDE_TEST_ENDPOINT) 2>@1] r]
+} else {
+    set child [open [list | {*}$argv 2>@1] r]
+}
+fconfigure $child -blocking 0
+fileevent $child readable [list finished $child]
+after 20000 {set ::result 1}
+vwait ::result
+close $server
+exit $::result

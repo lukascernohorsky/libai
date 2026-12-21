@@ -1,0 +1,74 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+#include "llama_provider.h"
+#include "http.h"
+#include <stdio.h>
+#include <string.h>
+#define CHECK(x) do {if(!(x)){fprintf(stderr,"line %d: %s\n",__LINE__,#x);return 1;}}while(0)
+typedef struct {int count,done,reject,models;ide_cancel *cancel;} state;
+static int sink(ide_provider_event e,ide_provider_text t,void *arg)
+{
+    state *s=arg;
+    if(e==IDE_PROVIDER_DONE) {
+        if(s->models || t.len || s->done) return -1;
+        s->done=1;return 0;
+    }
+    if(s->done) return -1;
+    if(s->models) {
+        if(e!=IDE_PROVIDER_MODEL || t.len!=3 || s->count>1 ||
+            memcmp(t.data,s->count?"def":"abc",3)) return -1;
+    } else if(e!=IDE_PROVIDER_CONTENT || s->count>1 ||
+        (s->count?(t.len!=1 || memcmp(t.data,"c",1)):
+        (t.len!=3 || memcmp(t.data,"a\0b",3)))) return -1;
+    ++s->count;
+    if(s->cancel) ide_cancel_request(s->cancel);
+    return s->reject;
+}
+int main(int argc,char **argv)
+{
+    CHECK(argc==2 && !ide_http_init());
+    char url[512];
+    CHECK(strlen(argv[1])<400);
+    ide_llama_config cfg={url,5000,url};
+    ide_provider p=ide_llama_provider(&cfg);
+    ide_provider_error err={0};
+    ide_provider_request q={.operation=IDE_PROVIDER_MODELS,.error=&err};
+    state s={.models=1};
+    snprintf(url,sizeof url,"%s/v1/models",argv[1]);
+    CHECK(ide_provider_execute(&p,&q,sink,&s)==IDE_PROVIDER_OK && s.count==2);
+    snprintf(url,sizeof url,"%s/bad-models",argv[1]);
+    s=(state){.models=1};
+    CHECK(ide_provider_execute(&p,&q,sink,&s)==IDE_PROVIDER_PROTOCOL && !s.count);
+    ide_provider_message msg={IDE_PROVIDER_USER,{"hi",2}};
+    q=(ide_provider_request){.operation=IDE_PROVIDER_CHAT,.model={"abc",3},
+        .messages=&msg,.count=1,.error=&err};
+    snprintf(url,sizeof url,"%s/llama-chat",argv[1]);
+    s=(state){0};
+    CHECK(ide_provider_execute(&p,&q,sink,&s)==IDE_PROVIDER_OK && s.count==1 && s.done);
+    q.operation=IDE_PROVIDER_STREAM;
+    const char *cases[]={"ok","missing","early","trailing","length","error","http","ok"};
+    const ide_provider_result expected[]={IDE_PROVIDER_OK,IDE_PROVIDER_PROTOCOL,
+        IDE_PROVIDER_PROTOCOL,IDE_PROVIDER_PROTOCOL,IDE_PROVIDER_REMOTE,IDE_PROVIDER_REMOTE,
+        IDE_PROVIDER_HTTP_STATUS,IDE_PROVIDER_SINK};
+    const int counts[]={2,2,1,2,2,1,0,1};
+    for(size_t i=0;i<sizeof cases/sizeof *cases;++i) {
+        snprintf(url,sizeof url,"%s/llama-%s",argv[1],cases[i]);
+        s=(state){.reject=i==7};
+        CHECK(ide_provider_execute(&p,&q,sink,&s)==expected[i]);
+        CHECK(err.code==expected[i] && err.http_status==(i==6?500:0));
+        CHECK(s.done==(i==0) && s.count==counts[i]);
+    }
+    ide_cancel cancel;
+    ide_cancel_init(&cancel);
+    q.cancel=&cancel;
+    snprintf(url,sizeof url,"%s/llama-ok",argv[1]);
+    s=(state){.cancel=&cancel};
+    CHECK(ide_provider_execute(&p,&q,sink,&s)==IDE_PROVIDER_CANCELLED && s.count==1 && !s.done);
+    s=(state){0};
+    CHECK(ide_provider_execute(&p,&q,sink,&s)==IDE_PROVIDER_CANCELLED && !s.count);
+    q.cancel=NULL;
+    cfg.timeout_ms=100;
+    snprintf(url,sizeof url,"%s/llama-slow",argv[1]);
+    CHECK(ide_provider_execute(&p,&q,sink,&s)==IDE_PROVIDER_TIMEOUT && !s.done);
+    ide_http_cleanup();
+    return 0;
+}

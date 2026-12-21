@@ -1,0 +1,29 @@
+# libai
+
+A01–A02. Standalone C17 static library for Ollama and llama.cpp server.
+Source and 13 C tests extracted from lukascernohorsky/IDE at
+3fbd34758138aaf4e1cad5c9ffc881d23b6106d3 under Apache-2.0.
+The existing ide_ API names are retained for source compatibility.
+No IDE, Tcl or Tk runtime is needed by the library.
+
+## Build and verification
+
+Install a C17 compiler, make, ar, pkg-config and libcurl development files.
+Tests use Tcl 8.6+ to run HTTP fixtures on loopback. On FreeBSD use
+pkg install curl pkgconf tcl86 and make check TCLSH=tclsh8.6.
+
+    make
+    make check
+    make install PREFIX=/usr/local
+
+Link build/libai.a followed by pkg-config --libs libcurl. Include src during
+development or PREFIX/include/libai after installation. Initialize HTTP once
+with ide_http_init(), configure explicit URLs in ollama_tags.h or
+llama_provider.h and call ide_provider_execute() from provider.h. Clean up
+with ide_http_cleanup() after all requests. Calls are synchronous. For
+streaming, discard partial output on failure. No automatic fallback or tools.
+
+Local Linux verification passed all 13 test programs. Live inference and BSD
+builds still need verification. IDE keeps its embedded copy during migration.
+Next, compare consumers against an approved library revision before switching
+IDE linkage. The ABI is experimental.
