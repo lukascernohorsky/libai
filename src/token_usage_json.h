@@ -41,4 +41,38 @@ static inline int libai_usage_ollama(const char *s,const ide_json_token *t,size_
     *out=u;
     return 0;
 }
+/* Parse usage object in llama.cpp/OpenAI-compatible responses. */
+static inline int libai_usage_compatible(const char *s,const ide_json_token *t,size_t count,libai_token_usage *out)
+{
+    libai_token_usage u={0,0,0};
+    if (!out) return -1;
+    *out=u;
+    if (!s||!t||!count||t[0].kind!=IDE_JSON_OBJECT||t[0].next!=count) return -1;
+    int seen=0;
+    for (size_t i=1;i<count;) {
+        size_t v=i+1;
+        if (v>=count||t[i].kind!=IDE_JSON_STRING||t[v].next<=v||t[v].next>count) return -1;
+        if (t[i].end-t[i].start==7 && !memcmp(s+t[i].start,"\"usage\"",7)) {
+            if (seen++) return -1;
+            if (t[v].kind==IDE_JSON_NULL) {i=t[v].next;continue;}
+            if (t[v].kind!=IDE_JSON_OBJECT) return -1;
+            for (size_t j=v+1;j<t[v].next;) {
+                size_t k=j+1;
+                if (k>=t[v].next||t[j].kind!=IDE_JSON_STRING||t[k].next<=k||t[k].next>t[v].next) return -1;
+                size_t n=t[j].end-t[j].start;
+                unsigned flag=0;
+                if (n==15&&!memcmp(s+t[j].start,"\"prompt_tokens\"",15)) flag=LIBAI_USAGE_INPUT;
+                if (n==19&&!memcmp(s+t[j].start,"\"completion_tokens\"",19)) flag=LIBAI_USAGE_OUTPUT;
+                if (flag) {
+                    if ((u.known&flag)||libai_usage_number(s,t[k],flag==LIBAI_USAGE_INPUT?&u.input:&u.output)) return -1;
+                    u.known|=flag;
+                }
+                j=t[k].next;
+            }
+        }
+        i=t[v].next;
+    }
+    *out=u;
+    return 0;
+}
 #endif
