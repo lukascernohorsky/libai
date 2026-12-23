@@ -62,6 +62,7 @@ typedef struct {
     ide_provider_sink sink;
     void *arg;
     int done;
+    libai_token_usage usage;
     ide_provider_result failure;
     const ide_cancel *cancel;
 } stream_state;
@@ -85,6 +86,7 @@ static int record(void *arg,const char *p,size_t n)
     if(ide_cancelled(s->cancel)) {s->failure=IDE_PROVIDER_CANCELLED;return -1;}
     if(reply.truncated) {s->failure=IDE_PROVIDER_REMOTE;return -1;}
     s->done=reply.done;
+    if(reply.done) s->usage=reply.usage;
     return 0;
 }
 static int stream_receive(const char *p,size_t n,void *arg)
@@ -138,6 +140,7 @@ static ide_provider_result chat(void *ctx,const ide_provider_request *request,
         if(ide_ndjson_finish(&s.framing) || !s.done) {result=IDE_PROVIDER_PROTOCOL;goto done;}
         if(ide_cancelled(request->cancel)) {result=IDE_PROVIDER_CANCELLED;goto done;}
         if(sink(IDE_PROVIDER_DONE,(ide_provider_text){NULL,0},arg)) result=IDE_PROVIDER_SINK;
+        if(result==IDE_PROVIDER_OK && request->usage) *request->usage=s.usage;
         goto done;
     }
     ide_http_result rc=ide_http_request_cancel(cfg->chat_url,body,len,cfg->timeout_ms,IDE_JSON_MAX_BYTES,
@@ -154,6 +157,7 @@ static ide_provider_result chat(void *ctx,const ide_provider_request *request,
     }
     if(ide_cancelled(request->cancel)) {result=IDE_PROVIDER_CANCELLED;goto done;}
     if(sink(IDE_PROVIDER_DONE,(ide_provider_text){NULL,0},arg)) result=IDE_PROVIDER_SINK;
+    if(result==IDE_PROVIDER_OK && request->usage) *request->usage=reply.usage;
 done:
     free(error); free(content); free(tokens); free(r.data); free(body); free(messages);
     return ide_cancelled(request->cancel)?IDE_PROVIDER_CANCELLED:result;
