@@ -15,6 +15,10 @@ int main(void)
     assert(libai_context_append(&b,2672)==0 && b.used==28672);
     assert(libai_context_append(&b,1)==-1 && b.used==28672);
     assert(libai_context_append(NULL,1)==-1);
+    assert(libai_context_release(&b,4096)==0 && b.used==24576);
+    assert(libai_context_release(&b,24577)==-1 && b.used==24576);
+    assert(libai_context_release(&b,24576)==0 && b.used==0);
+    assert(libai_context_release(NULL,1)==-1);
     b.capacity=0;
     assert(libai_context_reclaim(b,1,&n)==-1 && n==0);
     return 0;
