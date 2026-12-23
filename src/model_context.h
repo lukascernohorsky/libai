@@ -24,4 +24,15 @@ static inline int libai_model_context_headroom(libai_model_context c,
     *out=capacity-reserve-used;
     return 0;
 }
+typedef enum {
+    LIBAI_CONTEXT_UNKNOWN, LIBAI_CONTEXT_AVAILABLE, LIBAI_CONTEXT_FULL
+} libai_context_pressure;
+static inline libai_context_pressure libai_model_context_pressure(
+    libai_model_context c,size_t used,size_t reserve)
+{
+    size_t capacity=libai_model_context_effective(c);
+    if (!capacity) return LIBAI_CONTEXT_UNKNOWN;
+    if (reserve>=capacity || used>=capacity-reserve) return LIBAI_CONTEXT_FULL;
+    return LIBAI_CONTEXT_AVAILABLE;
+}
 #endif
