@@ -5,10 +5,11 @@ PKG_CONFIG ?= pkg-config
 TCLSH ?= tclsh
 PREFIX ?= /usr/local
 OBJECTS = build/http.o build/provider.o build/chat_request.o build/json.o build/ndjson.o build/sse.o build/ollama_json.o build/ollama_request.o build/ollama_tags.o build/llama_json.o build/llama_provider.o
-HEADERS = src/*.h
+HEADERS = src/*.h Makefile
 all: build/libai.a
 
 build/libai.a: $(OBJECTS)
+	rm -f $@
 	$(AR) rcs $@ $(OBJECTS)
 
 build/chat_request.o: src/chat_request.c $(HEADERS)
@@ -64,9 +65,9 @@ check: all
 	done
 
 install: all
-	mkdir -p $(DESTDIR)$(PREFIX)/lib $(DESTDIR)$(PREFIX)/include/libai
-	cp build/libai.a $(DESTDIR)$(PREFIX)/lib/
-	cp src/*.h $(DESTDIR)$(PREFIX)/include/libai/
+	mkdir -p "$(DESTDIR)$(PREFIX)/lib" "$(DESTDIR)$(PREFIX)/include/libai"
+	cp build/libai.a "$(DESTDIR)$(PREFIX)/lib"/
+	cp src/*.h "$(DESTDIR)$(PREFIX)/include/libai"/
 
 clean:
 	rm -rf build

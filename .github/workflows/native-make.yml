@@ -1,0 +1,34 @@
+name: Native make
+on:
+  push:
+    branches: ['feature/native-make-install']
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        make: [make, bmake]
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Record checked-out revision
+        run: git rev-parse HEAD
+      - run: sudo apt-get update && sudo apt-get install -y build-essential bmake pkg-config libcurl4-openssl-dev tcl
+      - name: Run portable CI
+        shell: bash
+        run: |
+          set -o pipefail
+          tclsh ci/run.tcl --make=${{ matrix.make }} --stage="$RUNNER_TEMP/stage" 2>&1 | tee native-ci.log
+      - name: Preserve CI diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: native-ci-${{ matrix.make }}
+          path: native-ci.log
+          if-no-files-found: warn
