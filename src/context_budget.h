@@ -77,4 +77,12 @@ static inline int libai_context_append(libai_context_budget *b, size_t tokens)
     b->used += tokens;
     return 0;
 }
+/* Apply confirmed token reclamation; reject inconsistent provider counts. */
+static inline int libai_context_release(libai_context_budget *b, size_t tokens)
+{
+    size_t remaining;
+    if (!b || libai_context_remaining(*b,&remaining) || tokens>b->used) return -1;
+    b->used -= tokens;
+    return 0;
+}
 #endif
