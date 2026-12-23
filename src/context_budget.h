@@ -36,4 +36,15 @@ static inline int libai_context_can_append(libai_context_budget b, size_t tokens
     if (libai_context_remaining(b, &remaining)) return -1;
     return tokens <= remaining;
 }
+/* Transactional update using provider-reported input token count. */
+static inline int libai_context_set_used(libai_context_budget *b, size_t used)
+{
+    size_t remaining;
+    if (!b) return -1;
+    libai_context_budget next = *b;
+    next.used = used;
+    if (libai_context_remaining(next, &remaining)) return -1;
+    *b = next;
+    return 0;
+}
 #endif
