@@ -7,6 +7,7 @@ typedef struct {
     size_t content_len;
     int has_content, finished, truncated, remote_error;
     libai_token_usage usage;
+    int usage_only;
 } ide_llama_reply;
 /* One text-only choice (index 0), full message or streaming delta.
  * Caller owns disjoint token/output buffers. No remote error text exposed.
