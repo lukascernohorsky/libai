@@ -7,6 +7,12 @@ static int sink(const char *p,size_t n,void *arg)
 {
     (void)p; *(size_t *)arg+=n;return 0;
 }
+static int reject_sink(const char *p,size_t n,void *arg)
+{
+    (void)p; (void)n;
+    ++*(size_t *)arg;
+    return -1;
+}
 int main(int argc,char **argv)
 {
     size_t n=0;long status=0;
@@ -39,6 +45,13 @@ int main(int argc,char **argv)
         CHECK(n==0);
         CHECK(snprintf(url,sizeof url,"%s/short-body",argv[1])>0);
         CHECK(ide_http_request(url,NULL,0,5000,100,sink,&n,&status)==IDE_HTTP_TRANSPORT);
+        n=0;
+        CHECK(snprintf(url,sizeof url,"%s/ok",argv[1])>0);
+        CHECK(ide_http_request(url,NULL,0,5000,100,reject_sink,&n,&status)==IDE_HTTP_SINK);
+        CHECK(n==1);
+        n=0;
+        CHECK(ide_http_request(url,NULL,0,5000,6,sink,&n,&status)==IDE_HTTP_OK);
+        CHECK(n==6 && status==200);
     }
     ide_http_cleanup();return 0;
 }
