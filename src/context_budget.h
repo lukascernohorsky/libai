@@ -20,4 +20,13 @@ static inline int libai_context_remaining(libai_context_budget b, size_t *out)
     *out = b.capacity - b.reserved - b.used;
     return 0;
 }
+/* Return 1 when remaining tokens are below the caller's threshold,
+ * 0 otherwise, and -1 when the budget is unknown or invalid. */
+static inline int libai_context_needs_compaction(libai_context_budget b,
+    size_t threshold)
+{
+    size_t remaining;
+    if (libai_context_remaining(b, &remaining)) return -1;
+    return remaining < threshold;
+}
 #endif
