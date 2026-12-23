@@ -8,5 +8,11 @@ int main(void)
     assert(libai_model_context_effective((libai_model_context){393216,32768})==32768);
     assert(libai_model_context_effective((libai_model_context){16384,32768})==16384);
     assert(libai_model_context_effective((libai_model_context){0,32768})==32768);
+    size_t free_tokens=0;
+    assert(!libai_model_context_headroom((libai_model_context){0,32768},20000,4096,&free_tokens));
+    assert(free_tokens==8672);
+    assert(libai_model_context_headroom((libai_model_context){0,32768},30000,4096,&free_tokens)==-1);
+    assert(free_tokens==0);
+    assert(libai_model_context_headroom((libai_model_context){32768,0},0,0,&free_tokens)==-1);
     return 0;
 }
