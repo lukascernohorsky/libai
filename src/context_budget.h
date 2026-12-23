@@ -58,4 +58,16 @@ static inline int libai_context_configure(libai_context_budget *b,
     *b = next;
     return 0;
 }
+/* Number of input tokens to reclaim before appending new input. */
+static inline int libai_context_reclaim(libai_context_budget b,
+    size_t incoming, size_t *out)
+{
+    size_t remaining;
+    if (!out) return -1;
+    *out = 0;
+    if (libai_context_remaining(b, &remaining) ||
+        incoming > b.capacity - b.reserved) return -1;
+    if (incoming > remaining) *out = incoming - remaining;
+    return 0;
+}
 #endif
