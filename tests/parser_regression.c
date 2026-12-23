@@ -44,6 +44,15 @@ int main(void)
     count=99;
     assert(ide_json_parse(deep,sizeof deep,t,64,&count)!=0);
     assert(count==0);
+    /* Every strict prefix of a complete object must be rejected. */
+    const char nested[]="{\"a\":[1,-2.5e+3,{\"b\":\"x\\n\"}],\"c\":false}";
+    for (size_t i=0;i<sizeof nested-1;i++) {
+        count=99;
+        assert(ide_json_parse(nested,i,t,64,&count)!=0);
+        assert(count==0);
+    }
+    assert(!ide_json_parse(nested,sizeof nested-1,t,64,&count));
+    assert(t[0].next==count);
     char a[32],b[32];
     ide_ndjson n;
     ide_ndjson_init(&n,a,sizeof a);
