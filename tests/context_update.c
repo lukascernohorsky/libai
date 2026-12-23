@@ -13,5 +13,8 @@ int main(void)
     assert(b.capacity == 32768 && b.reserved == 4096);
     assert(libai_context_configure(&b, 100, 101) == -1);
     assert(b.capacity == 32768);
+    assert(libai_context_set_used(&b, 28672) == 0);
+    assert(libai_context_configure(&b, 32768, 4097) == -1);
+    assert(b.used == 28672 && b.reserved == 4096);
     return 0;
 }
