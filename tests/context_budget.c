@@ -11,5 +11,8 @@ int main(void)
     if (!libai_context_remaining((libai_context_budget){1, 0, 2}, &n)) return 5;
     if (!libai_context_remaining((libai_context_budget){SIZE_MAX, SIZE_MAX, 1}, &n)) return 6;
     if (!libai_context_remaining((libai_context_budget){1, 0, 0}, NULL)) return 7;
+    if (libai_context_needs_compaction((libai_context_budget){100,80,10},11)!=1) return 8;
+    if (libai_context_needs_compaction((libai_context_budget){100,80,10},10)!=0) return 9;
+    if (libai_context_needs_compaction((libai_context_budget){0,0,0},10)!=-1) return 10;
     return 0;
 }
