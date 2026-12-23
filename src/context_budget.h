@@ -29,4 +29,11 @@ static inline int libai_context_needs_compaction(libai_context_budget b,
     if (libai_context_remaining(b, &remaining)) return -1;
     return remaining < threshold;
 }
+/* Check whether additional input fits without consuming output reserve. */
+static inline int libai_context_can_append(libai_context_budget b, size_t tokens)
+{
+    size_t remaining;
+    if (libai_context_remaining(b, &remaining)) return -1;
+    return tokens <= remaining;
+}
 #endif
