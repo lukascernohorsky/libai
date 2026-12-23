@@ -70,4 +70,11 @@ static inline int libai_context_reclaim(libai_context_budget b,
     if (incoming > remaining) *out = incoming - remaining;
     return 0;
 }
+/* Account for newly appended input without overflow or consuming reserve. */
+static inline int libai_context_append(libai_context_budget *b, size_t tokens)
+{
+    if (!b || libai_context_can_append(*b,tokens)!=1) return -1;
+    b->used += tokens;
+    return 0;
+}
 #endif
