@@ -40,11 +40,13 @@ ide_provider_result ide_provider_execute(const ide_provider *p,const ide_provide
     ide_provider_sink sink,void *arg)
 {
     if(r && r->error) *r->error=(ide_provider_error){IDE_PROVIDER_OK,0};
+    if(r && r->usage) *r->usage=(libai_token_usage){0};
     ide_provider_result result=dispatch(p,r,sink,arg);
     if(r && r->error) {
         r->error->code=result;
         if(result!=IDE_PROVIDER_HTTP_STATUS) r->error->http_status=0;
     }
+    if(r && r->usage && result!=IDE_PROVIDER_OK) *r->usage=(libai_token_usage){0};
     return result;
 }
 const char *ide_provider_result_message(ide_provider_result result)

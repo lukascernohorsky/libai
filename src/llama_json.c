@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 #include "llama_json.h"
 #include "json_strings.h"
+#include "token_usage_json.h"
 static size_t field(const char *p,const ide_json_token *t,size_t obj,const char *name)
 {
     if(t[obj].kind!=IDE_JSON_OBJECT) return 0;
@@ -24,6 +25,13 @@ int ide_llama_decode(const char *p,size_t n,int streaming,ide_json_token *t,size
         return 0;
     }
     if(!choices || t[choices].kind!=IDE_JSON_ARRAY) return -1;
+    if(streaming && t[choices].next==choices+1) {
+        ide_llama_reply v={0};
+        if(libai_usage_compatible(p,t,count,&v.usage) || !v.usage.known) return -1;
+        v.usage_only=1;
+        *out=v;
+        return 0;
+    }
     size_t item=choices+1;
     if(item>=t[choices].next || t[item].kind!=IDE_JSON_OBJECT ||
         t[item].next!=t[choices].next) return -1;
@@ -35,6 +43,7 @@ int ide_llama_decode(const char *p,size_t n,int streaming,ide_json_token *t,size
         field(p,t,item,streaming?"message":"delta")) return -1;
     size_t reason=field(p,t,item,"finish_reason");
     ide_llama_reply v={0};
+    if(libai_usage_compatible(p,t,count,&v.usage)) return -1;
     if(!reason) return -1;
     if(t[reason].kind!=IDE_JSON_NULL) {
         if(t[reason].kind!=IDE_JSON_STRING) return -1;

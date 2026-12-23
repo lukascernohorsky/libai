@@ -3,6 +3,7 @@
 #include <string.h>
 
 #include "json_strings.h"
+#include "token_usage_json.h"
 
 /* Bound quadratic duplicate checking independently of caller capacity. */
 #define MAX_REPLY_TOKENS 1024u
@@ -24,6 +25,7 @@ int ide_ollama_decode(const char *p, size_t n, ide_json_token *t,
             for (size_t b = t[a+1].next; b < t[i].next; b = t[b+1].next)
                 if (equal(read_token(p,t[a]),read_token(p,t[b]))) return -1;
     }
+    if (libai_usage_ollama(p,t,count,&v.usage)) return -1;
     int has_reason = 0;
     for (size_t i = 1; i < count; i = t[i+1].next) {
         ide_json_token x = t[i+1];
