@@ -12,6 +12,9 @@ int main(void)
     assert(libai_context_reclaim(b,28673,&n)==-1 && n==0);
     assert(libai_context_reclaim(b,SIZE_MAX,&n)==-1 && n==0);
     assert(libai_context_reclaim(b,1,NULL)==-1);
+    assert(libai_context_append(&b,2672)==0 && b.used==28672);
+    assert(libai_context_append(&b,1)==-1 && b.used==28672);
+    assert(libai_context_append(NULL,1)==-1);
     b.capacity=0;
     assert(libai_context_reclaim(b,1,&n)==-1 && n==0);
     return 0;
