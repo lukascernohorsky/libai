@@ -106,6 +106,13 @@ proc request {ch} {
     } elseif {[string match "POST /incomplete *" $buffers($ch)]} {
         set body {{"message":{"content":"partial"},"done":false}}
         puts -nonewline $ch "HTTP/1.1 200 OK\r\nContent-Length: [string length $body]\r\nConnection: close\r\n\r\n$body"
+    } elseif {[string match "GET /timeout *" $buffers($ch)]} {
+        fileevent $ch readable {}
+        unset buffers($ch)
+        after 1500 [list slow_finish $ch "HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"]
+        return
+    } elseif {[string match "GET /short-body *" $buffers($ch)]} {
+        puts -nonewline $ch "HTTP/1.1 200 OK\r\nContent-Length: 20\r\nConnection: close\r\n\r\nabc"
     } elseif {[string match "GET /redirect *" $buffers($ch)]} {
         puts -nonewline $ch "HTTP/1.1 302 Found\r\nLocation: /ok\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
     } elseif {[string match "GET /ok *" $buffers($ch)] ||
