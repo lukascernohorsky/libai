@@ -19,7 +19,7 @@ proc run {args} {
 run $make check
 if {$stage ne {}} {
     run $make install DESTDIR=$stage PREFIX=/usr/local
-    foreach path {lib/libai.a include/libai/provider.h include/libai/http.h} {
+    foreach path {lib/libai.a include/libai/provider.h include/libai/http.h include/libai/ollama_tags.h include/libai/llama_provider.h} {
         if {![file isfile [file join $stage usr local $path]]} {error "Missing installed artifact: $path"}
     }
 }
