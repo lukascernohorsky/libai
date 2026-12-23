@@ -10,5 +10,18 @@ int main(void)
     assert(libai_context_replace(&b,24,0)==0 && b.used==0);
     assert(libai_context_replace(&b,0,24)==0 && b.used==24);
     assert(libai_context_replace(0,0,0)==-1);
+    for (size_t cap=1;cap<=16;cap++)
+        for (size_t reserve=0;reserve<=cap;reserve++)
+            for (size_t used=0;used<=cap-reserve;used++)
+                for (size_t reclaim=0;reclaim<=used+1;reclaim++)
+                    for (size_t incoming=0;incoming<=cap+1;incoming++) {
+                        b=(libai_context_budget){cap,used,reserve};
+                        int valid=reclaim<=used &&
+                            incoming<=cap-reserve-(used-reclaim);
+                        int rc=libai_context_replace(&b,reclaim,incoming);
+                        assert(rc==(valid?0:-1));
+                        assert(b.capacity==cap && b.reserved==reserve);
+                        assert(b.used==(valid?used-reclaim+incoming:used));
+                    }
     return 0;
 }
