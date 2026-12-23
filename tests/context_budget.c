@@ -14,5 +14,8 @@ int main(void)
     if (libai_context_needs_compaction((libai_context_budget){100,80,10},11)!=1) return 8;
     if (libai_context_needs_compaction((libai_context_budget){100,80,10},10)!=0) return 9;
     if (libai_context_needs_compaction((libai_context_budget){0,0,0},10)!=-1) return 10;
+    if (libai_context_can_append((libai_context_budget){100,80,10},10)!=1) return 11;
+    if (libai_context_can_append((libai_context_budget){100,80,10},11)!=0) return 12;
+    if (libai_context_can_append((libai_context_budget){0,0,0},0)!=-1) return 13;
     return 0;
 }
