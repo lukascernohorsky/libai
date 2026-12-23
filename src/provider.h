@@ -3,6 +3,7 @@
 #define IDE_PROVIDER_H
 #include <stddef.h>
 #include "cancel.h"
+#include "token_usage.h"
 typedef struct { const char *data; size_t len; } ide_provider_text;
 typedef enum { IDE_PROVIDER_SYSTEM, IDE_PROVIDER_USER, IDE_PROVIDER_ASSISTANT } ide_provider_role;
 typedef struct { ide_provider_role role; ide_provider_text content; } ide_provider_message;
@@ -25,6 +26,7 @@ typedef struct {
     size_t count;
     const ide_cancel *cancel; /* optional, borrowed until return */
     ide_provider_error *error; /* optional caller-owned output, reset each call */
+    libai_token_usage *usage; /* optional caller-owned output, valid on success */
 } ide_provider_request;
 typedef enum { IDE_PROVIDER_MODEL, IDE_PROVIDER_CONTENT, IDE_PROVIDER_DONE } ide_provider_event;
 typedef int (*ide_provider_sink)(ide_provider_event, ide_provider_text, void *);
