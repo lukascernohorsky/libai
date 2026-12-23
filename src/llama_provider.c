@@ -98,6 +98,7 @@ typedef struct {
     const ide_cancel *cancel;
     ide_provider_result failure;
     int finished,truncated;
+    libai_token_usage usage;
 } stream;
 static int record(void *arg,const char *p,size_t n)
 {
@@ -113,6 +114,9 @@ static int record(void *arg,const char *p,size_t n)
         s->sink(IDE_PROVIDER_CONTENT,(ide_provider_text){s->content,reply.content_len},s->arg)) {
         s->failure=IDE_PROVIDER_SINK;return -1;
     }
+    if(reply.usage.known & LIBAI_USAGE_INPUT) s->usage.input=reply.usage.input;
+    if(reply.usage.known & LIBAI_USAGE_OUTPUT) s->usage.output=reply.usage.output;
+    s->usage.known |= reply.usage.known;
     s->finished=reply.finished;
     s->truncated=reply.truncated;
     if(ide_cancelled(s->cancel)) {s->failure=IDE_PROVIDER_CANCELLED;return -1;}
@@ -164,6 +168,7 @@ static ide_provider_result chat(void *ctx,const ide_provider_request *q,
         if(ide_sse_finish(&s.framing) || !s.finished) {result=IDE_PROVIDER_PROTOCOL;goto done;}
         /* A truncated/refused completion must not enter successful history. */
         if(s.truncated) {result=IDE_PROVIDER_REMOTE;goto done;}
+        if(q->usage) *q->usage=s.usage;
     } else {
         ide_http_result rc=ide_http_request_cancel(cfg->chat_url,body,len,cfg->timeout_ms,
             IDE_JSON_MAX_BYTES,collect,&r,&status,q->cancel);
@@ -178,6 +183,7 @@ static ide_provider_result chat(void *ctx,const ide_provider_request *q,
         if(sink(IDE_PROVIDER_CONTENT,(ide_provider_text){content,reply.content_len},arg)) {
             result=IDE_PROVIDER_SINK;goto done;
         }
+        if(q->usage) *q->usage=reply.usage;
     }
     if(ide_cancelled(q->cancel)) {result=IDE_PROVIDER_CANCELLED;goto done;}
     if(sink(IDE_PROVIDER_DONE,(ide_provider_text){NULL,0},arg)) result=IDE_PROVIDER_SINK;
