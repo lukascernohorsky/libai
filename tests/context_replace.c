@@ -23,5 +23,17 @@ int main(void)
                         assert(b.capacity==cap && b.reserved==reserve);
                         assert(b.used==(valid?used-reclaim+incoming:used));
                     }
+    const size_t max=(size_t)-1;
+    b=(libai_context_budget){max,max-1,1};
+    assert(libai_context_replace(&b,max-1,max-1)==0);
+    assert(libai_context_replace(&b,0,1)==-1 && b.used==max-1);
+    assert(libai_context_replace(&b,max,max)==-1 && b.used==max-1);
+    assert(libai_context_replace(&b,max-1,max)==-1 && b.used==max-1);
+    b=(libai_context_budget){0,0,0};
+    assert(libai_context_replace(&b,0,0)==-1 && b.capacity==0);
+    b=(libai_context_budget){8,8,1};
+    assert(libai_context_replace(&b,1,0)==-1 && b.used==8);
+    b=(libai_context_budget){8,0,9};
+    assert(libai_context_replace(&b,0,0)==-1 && b.reserved==9);
     return 0;
 }
