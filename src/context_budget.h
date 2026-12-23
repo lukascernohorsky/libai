@@ -47,4 +47,15 @@ static inline int libai_context_set_used(libai_context_budget *b, size_t used)
     *b = next;
     return 0;
 }
+/* Configure capacity and output reserve without discarding known usage. */
+static inline int libai_context_configure(libai_context_budget *b,
+    size_t capacity, size_t reserved)
+{
+    size_t remaining;
+    if (!b) return -1;
+    libai_context_budget next = {capacity, b->used, reserved};
+    if (libai_context_remaining(next, &remaining)) return -1;
+    *b = next;
+    return 0;
+}
 #endif
