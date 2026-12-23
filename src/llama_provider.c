@@ -163,6 +163,14 @@ static ide_provider_result chat(void *ctx,const ide_provider_request *q,
     }
     if(ide_chat_request((ide_chat_text){q->model.data,q->model.len},messages,q->count,
         streaming,body,IDE_JSON_MAX_BYTES+1u,&len)) {result=IDE_PROVIDER_INVALID;goto done;}
+    if(streaming && q->usage) {
+        static const char suffix[]=",\"stream_options\":{\"include_usage\":true}}";
+        if(!len || body[len-1]!='}' || sizeof suffix-1 > IDE_JSON_MAX_BYTES-(len-1)) {
+            result=IDE_PROVIDER_LIMIT;goto done;
+        }
+        memcpy(body+len-1,suffix,sizeof suffix);
+        len+=sizeof suffix-2;
+    }
     if(streaming) {
         stream s={0};
         s.tokens=tokens;s.content=content;s.sink=sink;s.arg=arg;s.cancel=q->cancel;
