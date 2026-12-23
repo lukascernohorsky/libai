@@ -17,6 +17,7 @@ proc run {args} {
     }
 }
 run $make check
+run [info nameofexecutable] tests/native.test
 if {$stage ne {}} {
     run $make install DESTDIR=$stage PREFIX=/usr/local
     foreach path {lib/libai.a include/libai/provider.h include/libai/http.h include/libai/ollama_tags.h include/libai/llama_provider.h} {
