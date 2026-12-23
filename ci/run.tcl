@@ -1,7 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Provider-independent native CI entry point.
 set root [file dirname [file dirname [file normalize [info script]]]]
-cd $root
 set make make
 set stage {}
 foreach arg $argv {
@@ -9,6 +8,7 @@ foreach arg $argv {
     } elseif {[regexp {^--stage=(.+)$} $arg -> value]} {set stage [file normalize $value]
     } else {error "Unknown option: $arg"}
 }
+cd $root
 proc run {args} {
     puts [list {*}$args]
     if {[catch {exec {*}$args >@stdout 2>@stderr} message options]} {
