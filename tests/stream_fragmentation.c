@@ -59,5 +59,14 @@ int main(void)
     ide_sse_init(&s,a,12,b,1);
     assert(ide_sse_feed(&s,exact,sizeof exact-1,record,&c)!=0);
     assert(ide_sse_finish(&s)!=0 && c.count==0);
+    /* Reject duplicate completion and data after completion. */
+    const char duplicate[]="data: [DONE]\n\ndata: [DONE]\n\n";
+    const char late[]="data: [DONE]\n\ndata: {}\n\n";
+    ide_sse_init(&s,a,sizeof a,b,sizeof b);
+    assert(ide_sse_feed(&s,duplicate,sizeof duplicate-1,record,&c)!=0);
+    assert(ide_sse_finish(&s)!=0 && c.count==0);
+    ide_sse_init(&s,a,sizeof a,b,sizeof b);
+    assert(ide_sse_feed(&s,late,sizeof late-1,record,&c)!=0);
+    assert(ide_sse_finish(&s)!=0 && c.count==0);
     return 0;
 }
