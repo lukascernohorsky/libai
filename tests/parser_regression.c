@@ -23,6 +23,27 @@ int main(void)
     const char good[]="{\"text\":\"\\u010d\\u00e9\",\"values\":[true,false,null]}";
     assert(!ide_json_parse(good,strlen(good),t,64,&count));
     assert(t[0].kind==IDE_JSON_OBJECT && t[0].next==count);
+    /* Root plus three scalar children: exact token capacity. */
+    const char array[]="[0,1,2]";
+    for(size_t cap=0;cap<4;cap++){
+        count=99;
+        assert(ide_json_parse(array,sizeof array-1,t,cap,&count)!=0);
+        assert(count==0);
+    }
+    assert(!ide_json_parse(array,sizeof array-1,t,4,&count));
+    assert(count==4 && t[0].next==4);
+    for(size_t i=1;i<4;i++){
+        assert(t[i].kind==IDE_JSON_NUMBER && t[i].next==i+1);
+        assert(t[i].end==t[i].start+1);
+    }
+    char deep[2*(IDE_JSON_MAX_DEPTH+2)+1];
+    size_t depth=IDE_JSON_MAX_DEPTH+2;
+    memset(deep,'[',depth);
+    deep[depth]='0';
+    memset(deep+depth+1,']',depth);
+    count=99;
+    assert(ide_json_parse(deep,sizeof deep,t,64,&count)!=0);
+    assert(count==0);
     char a[32],b[32];
     ide_ndjson n;
     ide_ndjson_init(&n,a,sizeof a);
