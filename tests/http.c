@@ -33,6 +33,12 @@ int main(int argc,char **argv)
         CHECK(ide_http_request(url,NULL,0,5000,3,sink,&n,&status)==IDE_HTTP_LIMIT);
         CHECK(snprintf(url,sizeof url,"%s/redirect",argv[1])>0);
         CHECK(ide_http_request(url,NULL,0,5000,100,sink,&n,&status)==IDE_HTTP_STATUS && status==302);
+        n=0;
+        CHECK(snprintf(url,sizeof url,"%s/timeout",argv[1])>0);
+        CHECK(ide_http_request(url,NULL,0,200,100,sink,&n,&status)==IDE_HTTP_TIMEOUT);
+        CHECK(n==0);
+        CHECK(snprintf(url,sizeof url,"%s/short-body",argv[1])>0);
+        CHECK(ide_http_request(url,NULL,0,5000,100,sink,&n,&status)==IDE_HTTP_TRANSPORT);
     }
     ide_http_cleanup();return 0;
 }
