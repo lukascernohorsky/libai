@@ -36,5 +36,28 @@ int main(void)
     for(size_t i=0;i<sizeof ss-1;i++)
         assert(!ide_sse_feed(&s,ss+i,1,record,&c));
     assert(!ide_sse_finish(&s) && c.count==2);
+    /* Exact capacity, overflow, and terminal state. */
+    ide_ndjson n;
+    c.count=0;
+    ide_ndjson_init(&n,a,2);
+    assert(!ide_ndjson_feed(&n,"{}\n",3,record,&c));
+    assert(!ide_ndjson_finish(&n) && c.count==1);
+    assert(ide_ndjson_feed(&n,"[]\n",3,record,&c)!=0);
+    c.count=0;
+    ide_ndjson_init(&n,a,1);
+    assert(ide_ndjson_feed(&n,"{}\n",3,record,&c)!=0);
+    assert(ide_ndjson_finish(&n)!=0 && c.count==0);
+    const char exact[]="data: {}\n\ndata: [DONE]\n\n";
+    ide_sse_init(&s,a,12,b,6);
+    assert(!ide_sse_feed(&s,exact,sizeof exact-1,record,&c));
+    assert(!ide_sse_finish(&s) && c.count==1);
+    assert(ide_sse_feed(&s,exact,sizeof exact-1,record,&c)!=0);
+    c.count=0;
+    ide_sse_init(&s,a,7,b,6);
+    assert(ide_sse_feed(&s,exact,sizeof exact-1,record,&c)!=0);
+    assert(ide_sse_finish(&s)!=0 && c.count==0);
+    ide_sse_init(&s,a,12,b,1);
+    assert(ide_sse_feed(&s,exact,sizeof exact-1,record,&c)!=0);
+    assert(ide_sse_finish(&s)!=0 && c.count==0);
     return 0;
 }
