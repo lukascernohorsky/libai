@@ -27,3 +27,12 @@ Local Linux verification passed all 13 test programs. Live inference and BSD
 builds still need verification. IDE keeps its embedded copy during migration.
 Next, compare consumers against an approved library revision before switching
 IDE linkage. The ABI is experimental.
+
+## Public API
+
+Include `<libai/libai.h>` when using the default installed header layout.
+Link `libai.a` and libcurl (use `pkg-config --libs libcurl`). The
+`LIBAI_API_VERSION_*` macros identify the experimental source API, not a
+stable binary ABI. Initialize HTTP before provider requests and clean up
+after all requests finish. Request and event buffers are borrowed for the
+call duration. Existing `ide_` symbols remain supported.
