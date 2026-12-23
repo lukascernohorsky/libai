@@ -25,6 +25,13 @@ int ide_llama_decode(const char *p,size_t n,int streaming,ide_json_token *t,size
         return 0;
     }
     if(!choices || t[choices].kind!=IDE_JSON_ARRAY) return -1;
+    if(streaming && t[choices].next==choices+1) {
+        ide_llama_reply v={0};
+        if(libai_usage_compatible(p,t,count,&v.usage) || !v.usage.known) return -1;
+        v.usage_only=1;
+        *out=v;
+        return 0;
+    }
     size_t item=choices+1;
     if(item>=t[choices].next || t[item].kind!=IDE_JSON_OBJECT ||
         t[item].next!=t[choices].next) return -1;
