@@ -9,5 +9,9 @@ int main(void)
     assert(b.used == 80);
     assert(libai_context_set_used(NULL, 0) == -1);
     assert(libai_context_set_used(&b, 0) == 0);
+    assert(libai_context_configure(&b, 32768, 4096) == 0);
+    assert(b.capacity == 32768 && b.reserved == 4096);
+    assert(libai_context_configure(&b, 100, 101) == -1);
+    assert(b.capacity == 32768);
     return 0;
 }
