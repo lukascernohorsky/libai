@@ -85,4 +85,15 @@ static inline int libai_context_release(libai_context_budget *b, size_t tokens)
     b->used -= tokens;
     return 0;
 }
+/* Atomically apply confirmed reclamation and new input accounting. */
+static inline int libai_context_replace(libai_context_budget *b,
+    size_t reclaimed, size_t incoming)
+{
+    if (!b) return -1;
+    libai_context_budget next = *b;
+    if (libai_context_release(&next,reclaimed) ||
+        libai_context_append(&next,incoming)) return -1;
+    *b = next;
+    return 0;
+}
 #endif
