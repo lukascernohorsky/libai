@@ -97,7 +97,7 @@ typedef struct {
     void *arg;
     const ide_cancel *cancel;
     ide_provider_result failure;
-    int finished,truncated;
+    int finished,truncated,usage_tail;
     libai_token_usage usage;
 } stream;
 static int record(void *arg,const char *p,size_t n)
@@ -105,10 +105,17 @@ static int record(void *arg,const char *p,size_t n)
     stream *s=arg;
     ide_llama_reply reply;
     if(ide_cancelled(s->cancel)) {s->failure=IDE_PROVIDER_CANCELLED;return -1;}
-    if(s->finished || ide_llama_decode(p,n,1,s->tokens,1024,s->content,
+    if(ide_llama_decode(p,n,1,s->tokens,1024,s->content,
         IDE_JSON_MAX_BYTES+1u,&reply)) {
         s->failure=IDE_PROVIDER_PROTOCOL;return -1;
     }
+    if(reply.usage_only) {
+        if(!s->finished || s->usage_tail) {s->failure=IDE_PROVIDER_PROTOCOL;return -1;}
+        s->usage_tail=1;
+        s->usage=reply.usage;
+        return 0;
+    }
+    if(s->finished) {s->failure=IDE_PROVIDER_PROTOCOL;return -1;}
     if(reply.remote_error) {s->failure=IDE_PROVIDER_REMOTE;return -1;}
     if(reply.has_content && reply.content_len &&
         s->sink(IDE_PROVIDER_CONTENT,(ide_provider_text){s->content,reply.content_len},s->arg)) {
