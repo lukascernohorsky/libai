@@ -64,9 +64,9 @@ check: all
 	done
 
 install: all
-	mkdir -p $(DESTDIR)$(PREFIX)/lib $(DESTDIR)$(PREFIX)/include/libai
-	cp build/libai.a $(DESTDIR)$(PREFIX)/lib/
-	cp src/*.h $(DESTDIR)$(PREFIX)/include/libai/
+	mkdir -p "$(DESTDIR)$(PREFIX)/lib" "$(DESTDIR)$(PREFIX)/include/libai"
+	cp build/libai.a "$(DESTDIR)$(PREFIX)/lib"/
+	cp src/*.h "$(DESTDIR)$(PREFIX)/include/libai"/
 
 clean:
 	rm -rf build
