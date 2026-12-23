@@ -13,4 +13,15 @@ static inline size_t libai_model_context_effective(libai_model_context c)
     if (c.model_limit && c.model_limit < c.runtime_limit) return c.model_limit;
     return c.runtime_limit;
 }
+/* Return -1 for unknown capacity or impossible reservation. */
+static inline int libai_model_context_headroom(libai_model_context c,
+    size_t used, size_t reserve, size_t *out)
+{
+    if (!out) return -1;
+    *out=0;
+    size_t capacity=libai_model_context_effective(c);
+    if (!capacity || reserve>capacity || used>capacity-reserve) return -1;
+    *out=capacity-reserve-used;
+    return 0;
+}
 #endif
