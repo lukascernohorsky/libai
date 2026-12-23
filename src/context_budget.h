@@ -96,4 +96,15 @@ static inline int libai_context_replace(libai_context_budget *b,
     *b = next;
     return 0;
 }
+/* Atomically apply a measured input count and changed runtime limits. */
+static inline int libai_context_update(libai_context_budget *b,
+    size_t capacity, size_t used, size_t reserved)
+{
+    size_t remaining;
+    if (!b) return -1;
+    libai_context_budget next = {capacity, used, reserved};
+    if (libai_context_remaining(next, &remaining)) return -1;
+    *b = next;
+    return 0;
+}
 #endif
