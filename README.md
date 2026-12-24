@@ -112,3 +112,12 @@ runtime size does not change the last observed one; when the reported runtime
 actually changes, the old measurement is cleared. Begin a new session when
 switching models or conversations to avoid displaying stale usage.
 This is caller-owned state, checked without contacting a server.
+
+
+When editing or compacting conversation history locally,
+`libai_context_session_invalidate_usage()` clears the previous measurement
+without changing the last observed runtime window. Call
+`libai_context_session_observe_completion()` after a successful completion
+to record replacement usage and an optional newly observed runtime together.
+A zero runtime argument means the completion had no new runtime information;
+use the separate runtime observation function to explicitly clear it.

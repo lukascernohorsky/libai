@@ -8,6 +8,7 @@
 #endif
 #if !defined(LIBAI_HAVE_CONTEXT_USED_PERCENT) || !defined(LIBAI_HAVE_CONTEXT_REPORT) || \
     !defined(LIBAI_HAVE_CONTEXT_APPEND_PLAN) || !defined(LIBAI_HAVE_CONTEXT_SESSION) || \
+    !defined(LIBAI_HAVE_CONTEXT_SESSION_COMPLETION) || \
     !defined(LIBAI_HAVE_OLLAMA_GENERATION_OPTIONS) || !defined(LIBAI_HAVE_LLAMA_GENERATION_OPTIONS)
 #error Missing public API feature declarations
 #endif
@@ -40,12 +41,16 @@ int main(void)
     libai_context_session session=libai_context_session_begin(393216,32768);
     libai_context_report report;
     libai_context_append_plan plan;
-    if (libai_context_session_observe_runtime(&session,32768) ||
-        libai_context_session_observe_usage(&session,(libai_token_usage){14336,0,LIBAI_USAGE_INPUT}) ||
+    if (libai_context_session_observe_completion(&session,32768,
+            (libai_token_usage){14336,0,LIBAI_USAGE_INPUT}) ||
         libai_context_session_report(&session,4096,&report) ||
         !report.utilization_known || report.used_percent!=50 ||
         libai_context_session_plan(&session,4096,16000,&plan) ||
         plan.status!=LIBAI_CONTEXT_APPEND_RECLAIM || plan.reclaim_tokens!=1664)
+        return 2;
+    if (libai_context_session_invalidate_usage(&session) ||
+        libai_context_session_report(&session,4096,&report) ||
+        report.utilization_known || report.effective_capacity!=32768)
         return 2;
     libai_ollama_generation_config ollama={{NULL,5000,NULL},{32768,4096}};
     libai_llama_generation_config llama={{NULL,5000,NULL},{4096}};
