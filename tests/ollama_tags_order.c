@@ -30,5 +30,15 @@ int main(void)
     c=(capture){0};
     CHECK(ide_ollama_tags_decode(second,strlen(second),sink,&c)==IDE_PROVIDER_OK && c.count==1);
     CHECK(c.lengths[0]==strlen("another:latest") && !strcmp(c.names[0],"another:latest"));
+    /* Model-only replies use the alternate identifier; established name
+     * remains preferred regardless of its position in mixed entries. */
+    const char mixed[]="{\"models\":[{\"model\":\"fallback:latest\"},"
+        "{\"model\":\"underlying:q4\",\"name\":\"display:latest\"},"
+        "{\"name\":\"named:latest\",\"model\":\"other:q8\"}]}";
+    const char *const mixed_names[]={"fallback:latest","display:latest","named:latest"};
+    c=(capture){0};
+    CHECK(ide_ollama_tags_decode(mixed,strlen(mixed),sink,&c)==IDE_PROVIDER_OK && c.count==3);
+    for(size_t i=0;i<3;i++) CHECK(c.lengths[i]==strlen(mixed_names[i]) && !strcmp(c.names[i],mixed_names[i]));
+
     return 0;
 }

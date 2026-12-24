@@ -94,10 +94,15 @@ ide_provider_result ide_ollama_tags_decode(const char *p, size_t n,
     if (!array || t[array].kind != IDE_JSON_ARRAY) goto done;
     for (int pass=0; pass<2; ++pass) {
         for (size_t i=array+1; i<t[array].next; i=t[i].next) {
-            size_t field=0;
+            size_t field=0, model=0;
             if (t[i].kind != IDE_JSON_OBJECT) goto done;
-            for (size_t j=i+1; j<t[i].next; j=t[j+1].next)
+            for (size_t j=i+1; j<t[i].next; j=t[j+1].next) {
                 if (key(p,t[j],"name")) field=j+1;
+                else if (key(p,t[j],"model")) model=j+1;
+            }
+            /* Preserve the established name field when present; accept the
+             * model identifier as a fallback for model-only list entries. */
+            if (!field) field=model;
             if (!field || decode(p,t[field],name,sizeof name,&len) || !len)
                 goto done;
             for (size_t j=0; j<len; ++j)
