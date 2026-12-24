@@ -1,6 +1,16 @@
 /* SPDX-License-Identifier: Apache-2.0 */
+#ifdef LIBAI_TEST_INSTALLED_HEADERS
+#include <libai/libai.h>
+#include <libai/libai.h>
+#else
 #include "libai.h"
 #include "libai.h"
+#endif
+#if !defined(LIBAI_HAVE_CONTEXT_USED_PERCENT) || !defined(LIBAI_HAVE_CONTEXT_REPORT) || \
+    !defined(LIBAI_HAVE_CONTEXT_APPEND_PLAN) || !defined(LIBAI_HAVE_CONTEXT_SESSION) || \
+    !defined(LIBAI_HAVE_OLLAMA_GENERATION_OPTIONS) || !defined(LIBAI_HAVE_LLAMA_GENERATION_OPTIONS)
+#error Missing public API feature declarations
+#endif
 #include <string.h>
 
 int main(void)
@@ -25,5 +35,37 @@ int main(void)
         return 1;
     if (libai_provider_capabilities(&provider) != 0)
         return 1;
+    /* Compile and link ordinary consumers of the newly published API using
+     * only the umbrella header, including the staged install layout. */
+    libai_context_session session=libai_context_session_begin(393216,32768);
+    libai_context_report report;
+    libai_context_append_plan plan;
+    if (libai_context_session_observe_runtime(&session,32768) ||
+        libai_context_session_observe_usage(&session,(libai_token_usage){14336,0,LIBAI_USAGE_INPUT}) ||
+        libai_context_session_report(&session,4096,&report) ||
+        !report.utilization_known || report.used_percent!=50 ||
+        libai_context_session_plan(&session,4096,16000,&plan) ||
+        plan.status!=LIBAI_CONTEXT_APPEND_RECLAIM || plan.reclaim_tokens!=1664)
+        return 2;
+    libai_ollama_generation_config ollama={{NULL,5000,NULL},{32768,4096}};
+    libai_llama_generation_config llama={{NULL,5000,NULL},{4096}};
+    ide_provider a=libai_ollama_provider_generation(&ollama);
+    ide_provider b=libai_llama_provider_generation(&llama);
+    unsigned all=LIBAI_CAP_MODELS|LIBAI_CAP_CHAT|LIBAI_CAP_STREAM;
+    if (a.context!=&ollama || b.context!=&llama ||
+        libai_provider_capabilities(&a)!=all || libai_provider_capabilities(&b)!=all ||
+        libai_ollama_config_capabilities(&ollama.transport) ||
+        libai_llama_config_capabilities(&llama.transport))
+        return 3;
+    ide_chat_text name={"local",5};
+    ide_chat_message message={IDE_CHAT_USER,{"hi",2}};
+    char json[512]; size_t len;
+    if (libai_ollama_request_options(name,&message,1,1,ollama.generation,json,sizeof json,&len) ||
+        len!=strlen(json) || !strstr(json,"\"num_ctx\":32768") ||
+        !strstr(json,"\"num_predict\":4096"))
+        return 4;
+    if (libai_llama_request_options(name,&message,1,0,llama.generation,json,sizeof json,&len) ||
+        len!=strlen(json) || !strstr(json,"\"max_tokens\":4096"))
+        return 5;
     return ide_provider_result_message(IDE_PROVIDER_OK) == NULL;
 }

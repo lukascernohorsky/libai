@@ -16,6 +16,16 @@ pkg install curl pkgconf tcl86 and make check TCLSH=tclsh8.6.
     make check
     make install PREFIX=/usr/local
 
+To verify an installation without writing to the system prefix, stage it
+in a new directory and compile a consumer against the installed headers
+and archive:
+
+    make install DESTDIR="$PWD/stage" PREFIX=/usr/local
+    make check-installed DESTDIR="$PWD/stage" PREFIX=/usr/local
+
+The installed consumer check includes the recent generation and
+context-session APIs and makes no provider requests.
+
 Link build/libai.a followed by pkg-config --libs libcurl. Include src during
 development or PREFIX/include/libai after installation. Initialize HTTP once
 with ide_http_init(), configure explicit URLs in ollama_tags.h or

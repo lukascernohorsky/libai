@@ -69,6 +69,13 @@ install: all
 	cp build/libai.a "$(DESTDIR)$(PREFIX)/lib"/
 	cp src/*.h "$(DESTDIR)$(PREFIX)/include/libai"/
 
+# A staged consumer must not get its headers or archive from the source tree.
+check-installed:
+	test -n "$(DESTDIR)"
+	mkdir -p build
+	$(CC) $(CPPFLAGS) $(CFLAGS) -std=c17 -DLIBAI_TEST_INSTALLED_HEADERS -I"$(DESTDIR)$(PREFIX)/include" tests/public_api.c "$(DESTDIR)$(PREFIX)/lib/libai.a" $(LDFLAGS) `$(PKG_CONFIG) --libs libcurl` -o build/test_installed_public_api
+	./build/test_installed_public_api
+
 clean:
 	rm -rf build
-.PHONY: all check clean install
+.PHONY: all check clean install check-installed
