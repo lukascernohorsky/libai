@@ -100,6 +100,14 @@ typedef struct {
     int finished,truncated,usage_tail;
     libai_token_usage usage;
 } stream;
+/* A later usage event can revise a measured count, but an omitted count
+ * does not cancel a measurement already received in this completion. */
+static void update_usage(libai_token_usage *usage,libai_token_usage report)
+{
+    if(report.known & LIBAI_USAGE_INPUT) usage->input=report.input;
+    if(report.known & LIBAI_USAGE_OUTPUT) usage->output=report.output;
+    usage->known |= report.known;
+}
 static int record(void *arg,const char *p,size_t n)
 {
     stream *s=arg;
@@ -112,7 +120,7 @@ static int record(void *arg,const char *p,size_t n)
     if(reply.usage_only) {
         if(!s->finished || s->usage_tail) {s->failure=IDE_PROVIDER_PROTOCOL;return -1;}
         s->usage_tail=1;
-        s->usage=reply.usage;
+        update_usage(&s->usage,reply.usage);
         return 0;
     }
     if(s->finished) {s->failure=IDE_PROVIDER_PROTOCOL;return -1;}
@@ -121,9 +129,7 @@ static int record(void *arg,const char *p,size_t n)
         s->sink(IDE_PROVIDER_CONTENT,(ide_provider_text){s->content,reply.content_len},s->arg)) {
         s->failure=IDE_PROVIDER_SINK;return -1;
     }
-    if(reply.usage.known & LIBAI_USAGE_INPUT) s->usage.input=reply.usage.input;
-    if(reply.usage.known & LIBAI_USAGE_OUTPUT) s->usage.output=reply.usage.output;
-    s->usage.known |= reply.usage.known;
+    update_usage(&s->usage,reply.usage);
     s->finished=reply.finished;
     s->truncated=reply.truncated;
     if(ide_cancelled(s->cancel)) {s->failure=IDE_PROVIDER_CANCELLED;return -1;}
