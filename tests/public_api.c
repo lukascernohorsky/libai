@@ -84,6 +84,10 @@ int main(void)
     size_t count=0;
     if (libai_llama_models_decode(models,sizeof models-1,model_sink,&count) || count!=1)
         return 6;
+    libai_model_list_size needed={0};
+    if (libai_llama_models_decode(models,sizeof models-1,libai_model_list_measure,&needed) ||
+        needed.entry_count!=1 || needed.text_bytes!=6)
+        return 7;
     char model_storage[16];
     libai_model_list_entry model_entries[1];
     libai_model_list model_list=libai_model_list_begin(model_storage,sizeof model_storage,model_entries,1);
