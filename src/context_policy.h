@@ -2,6 +2,7 @@
 #ifndef LIBAI_CONTEXT_POLICY_H
 #define LIBAI_CONTEXT_POLICY_H
 #include "model_context.h"
+#include "token_usage.h"
 /* Threshold in percent of input budget. For a known nonzero input budget,
  * zero disables early warning; invalid capacity, reserve or percent returns -1. */
 static inline int libai_context_warn(libai_model_context c,size_t used,size_t reserve,unsigned percent)
@@ -35,6 +36,44 @@ static inline int libai_context_used_percent(libai_model_context c,
         else high=mid;
     }
     *out=low;
+    return 0;
+}
+#define LIBAI_HAVE_CONTEXT_REPORT 1
+typedef struct {
+    libai_runtime_status runtime_status;
+    libai_context_pressure pressure;
+    size_t effective_capacity;
+    size_t input_budget;
+    size_t input_remaining;
+    unsigned used_percent;
+    int utilization_known;
+} libai_context_report;
+/* Snapshot for a context indicator. Input usage must describe the same
+ * active context; an absent input measurement is not a measured zero.
+ * No capacity is inferred from requested settings or the model maximum.
+ * For a full/over-budget input, remaining is zero and percentage is 100.
+ * When utilization_known is false, remaining and used_percent are unknown. */
+static inline int libai_context_make_report(libai_context_metadata metadata,
+    libai_token_usage usage,size_t reserve,libai_context_report *out)
+{
+    if (!out) return -1;
+    *out=(libai_context_report){0};
+    out->runtime_status=libai_context_runtime_status(metadata);
+    libai_model_context context=libai_context_reported_model(metadata);
+    out->effective_capacity=libai_model_context_effective(context);
+    if (!out->effective_capacity) return 0;
+    if (reserve>=out->effective_capacity) {
+        out->pressure=LIBAI_CONTEXT_FULL;
+        return 0;
+    }
+    out->input_budget=out->effective_capacity-reserve;
+    if (!(usage.known & LIBAI_USAGE_INPUT)) return 0;
+    if (libai_context_used_percent(context,usage.input,reserve,&out->used_percent))
+        return -1;
+    out->pressure=libai_model_context_pressure(context,usage.input,reserve);
+    out->input_remaining=usage.input<out->input_budget?
+        out->input_budget-usage.input:0;
+    out->utilization_known=1;
     return 0;
 }
 #endif

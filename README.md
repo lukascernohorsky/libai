@@ -66,3 +66,15 @@ accounted input tokens and reserved output tokens to
 effective input budget, with 100 indicating full or over budget. An unknown
 runtime capacity or zero input budget produces an error, not a misleading
 percentage.
+
+
+For a complete indicator, keep a requested runtime size distinct from a
+reported active size in `libai_context_metadata` and call
+`libai_context_make_report()` with the input measurement for that same
+context and the reserved output budget. A request for 32,768 tokens alone,
+even for a model advertising a maximum of 393,216 tokens, leaves runtime
+capacity unknown. A reported active size of 32,768 gives a known capacity;
+with 4,096 reserved output tokens and 14,336 measured input tokens, the
+input budget is 28,672 and 50% is used. When no input measurement exists,
+utilization remains unknown rather than being displayed as 0%. The report
+also distinguishes matched, different and not-yet-reported runtime settings.
