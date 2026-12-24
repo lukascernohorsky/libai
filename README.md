@@ -89,3 +89,14 @@ budget above, adding an estimated 16,000 input tokens would require reclaiming
 1,664 tokens. This function only reports a plan; it neither changes accounting
 nor modifies conversation history. The caller still owns input measurement
 and token estimation.
+
+
+A consumer can maintain these observations across requests using
+`libai_context_session_begin()`, `libai_context_session_request_runtime()`,
+`libai_context_session_observe_runtime()` and
+`libai_context_session_observe_usage()`. The session report and append-plan
+helpers use the same stored metadata and measurement. Requesting a different
+runtime size does not change the last observed one; when the reported runtime
+actually changes, the old measurement is cleared. Begin a new session when
+switching models or conversations to avoid displaying stale usage.
+This is caller-owned state, checked without contacting a server.
