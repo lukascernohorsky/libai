@@ -8,6 +8,10 @@ foreach name {context_budget context_boundaries token_usage token_usage_json tok
         set ok 1
     } -result 1
 }
+test native-chat-request-multiturn {Preserve ordinary multilingual conversation turns} -body {
+    exec [file join $root build test_chat_request_multiturn]
+    set ok 1
+} -result 1
 set failed $::tcltest::numTests(Failed)
 ::tcltest::cleanupTests
 exit [expr {$failed != 0}]
