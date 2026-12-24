@@ -10,7 +10,7 @@
     !defined(LIBAI_HAVE_CONTEXT_APPEND_PLAN) || !defined(LIBAI_HAVE_CONTEXT_SESSION) || \
     !defined(LIBAI_HAVE_CONTEXT_SESSION_COMPLETION) || \
     !defined(LIBAI_HAVE_OLLAMA_GENERATION_OPTIONS) || !defined(LIBAI_HAVE_LLAMA_GENERATION_OPTIONS) || \
-    !defined(LIBAI_HAVE_LLAMA_MODELS_DECODE)
+    !defined(LIBAI_HAVE_LLAMA_MODELS_DECODE) || !defined(LIBAI_HAVE_MODEL_LIST)
 #error Missing public API feature declarations
 #endif
 #include <string.h>
@@ -84,5 +84,13 @@ int main(void)
     size_t count=0;
     if (libai_llama_models_decode(models,sizeof models-1,model_sink,&count) || count!=1)
         return 6;
+    char model_storage[16];
+    libai_model_list_entry model_entries[1];
+    libai_model_list model_list=libai_model_list_begin(model_storage,sizeof model_storage,model_entries,1);
+    ide_provider_text model_id;
+    if (libai_llama_models_decode(models,sizeof models-1,libai_model_list_sink,&model_list) ||
+        model_list.count!=1 || libai_model_list_get(&model_list,0,&model_id) ||
+        model_id.len!=5 || strcmp(model_id.data,"local"))
+        return 7;
     return ide_provider_result_message(IDE_PROVIDER_OK) == NULL;
 }
