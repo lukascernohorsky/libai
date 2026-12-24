@@ -25,5 +25,14 @@ int main(void)
     CHECK(libai_context_output_budget(b,0,&out)==-1 && !out);
     b=(libai_context_budget){16,0,17};
     CHECK(libai_context_output_budget(b,0,&out)==-1 && !out);
+    b=(libai_context_budget){SIZE_MAX,0,0};
+    CHECK(!libai_context_output_budget(b,SIZE_MAX,&out) && out==0);
+    CHECK(!libai_context_output_budget(b,0,&out) && out==SIZE_MAX);
+    b=(libai_context_budget){SIZE_MAX,0,SIZE_MAX};
+    CHECK(!libai_context_output_budget(b,0,&out) && out==SIZE_MAX);
+    CHECK(libai_context_output_budget(b,1,&out)==-1 && !out);
+    b=(libai_context_budget){SIZE_MAX,SIZE_MAX,0};
+    CHECK(!libai_context_output_budget(b,0,&out) && !out);
+    CHECK(libai_context_output_budget(b,1,&out)==-1 && !out);
     return 0;
 }
