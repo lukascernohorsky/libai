@@ -24,7 +24,7 @@ int main(int argc,char **argv)
     ide_ollama_config cfg={NULL,5000,url};
     ide_provider p=ide_ollama_provider(&cfg);
     ide_provider_message msg={IDE_PROVIDER_USER,{"hi",2}};
-    ide_provider_request req={IDE_PROVIDER_CHAT,{"abc",3},&msg,1};
+    ide_provider_request req={.operation=IDE_PROVIDER_CHAT,.model={"abc",3},.messages=&msg,.count=1};
     ide_provider_error err={0};
     req.error=&err;
     state s={0,0};
