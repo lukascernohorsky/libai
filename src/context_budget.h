@@ -107,4 +107,16 @@ static inline int libai_context_update(libai_context_budget *b,
     *b = next;
     return 0;
 }
+/* Maximum output budget after accounting for a prospective input addition.
+ * The configured reserve is a minimum guaranteed headroom, not a hard cap. */
+static inline int libai_context_output_budget(libai_context_budget b,
+    size_t incoming, size_t *out)
+{
+    size_t remaining;
+    if (!out) return -1;
+    *out=0;
+    if (libai_context_remaining(b,&remaining) || incoming>remaining) return -1;
+    *out=b.capacity-b.used-incoming;
+    return 0;
+}
 #endif
