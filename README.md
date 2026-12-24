@@ -44,6 +44,14 @@ request. The returned flags describe local configuration only, not remote
 server availability or model support. `libai_provider_capabilities()`
 continues to describe methods supported by an adapter.
 
+For explicit Ollama generation preferences, configure
+`libai_ollama_generation_config` and construct the adapter with
+`libai_ollama_provider_generation()`. Positive `context_tokens` and
+`output_tokens` request the `num_ctx` and `num_predict` options respectively;
+zero omits that option, leaving the server default. These are requested
+settings, not a confirmation of the model's actual runtime window.
+The original adapter constructor and request encoding are unchanged.
+
 For a context-usage indicator, pass the model and active runtime limits,
 accounted input tokens and reserved output tokens to
 `libai_context_used_percent()`. It reports the integer percentage of the

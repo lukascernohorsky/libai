@@ -2,10 +2,20 @@
 #ifndef IDE_OLLAMA_TAGS_H
 #define IDE_OLLAMA_TAGS_H
 #include "provider_capabilities.h"
+#include "ollama_request.h"
 /* Explicit, borrowed full /api/tags and /api/chat URLs; caller initializes HTTP globally.
  * No requests until an operation is explicitly dispatched. */
 typedef struct { const char *tags_url; long timeout_ms; const char *chat_url; } ide_ollama_config;
 ide_provider ide_ollama_provider(ide_ollama_config *);
+#define LIBAI_HAVE_OLLAMA_GENERATION_OPTIONS 1
+typedef struct {
+    ide_ollama_config transport;
+    libai_ollama_generation_options generation;
+} libai_ollama_generation_config;
+/* Borrowed configuration, including optional generation preferences.
+ * The legacy config and constructor remain unchanged. */
+ide_provider libai_ollama_provider_generation(libai_ollama_generation_config *);
+
 /* Configured local operations, not a check of server availability or
  * remote model capabilities. Missing or empty endpoints disable an operation. */
 static inline unsigned libai_ollama_config_capabilities(const ide_ollama_config *cfg)

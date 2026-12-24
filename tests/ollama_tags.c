@@ -37,7 +37,11 @@ int main(int argc,char **argv)
     ide_provider_request req={0};
     s=(state){0,0};
     ide_provider_result rc=ide_provider_execute(&p,&req,sink,&s);
-    ide_http_cleanup();
     CHECK(rc==IDE_PROVIDER_OK && s.count==1);
+    libai_ollama_generation_config generation={cfg,{32768,4096}};
+    p=libai_ollama_provider_generation(&generation);
+    s=(state){0,0};
+    CHECK(ide_provider_execute(&p,&req,sink,&s)==IDE_PROVIDER_OK && s.count==1);
+    ide_http_cleanup();
     return 0;
 }

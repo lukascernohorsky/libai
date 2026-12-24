@@ -42,6 +42,18 @@ int main(int argc,char **argv)
     cfg.chat_url=NULL;
     CHECK(ide_provider_execute(&p,&req,sink,&s)==IDE_PROVIDER_INVALID && !s.count);
     CHECK(err.code==IDE_PROVIDER_INVALID && !err.http_status);
+    n=snprintf(url,sizeof url,"%s/api/chat-options",argv[1]);
+    CHECK(n>0 && (size_t)n<sizeof url);
+    libai_ollama_generation_config generation={{NULL,5000,url},{32768,4096}};
+    ide_provider explicit=libai_ollama_provider_generation(&generation);
+    for(int stream=0;stream<=1;++stream) {
+        req.operation=stream?IDE_PROVIDER_STREAM:IDE_PROVIDER_CHAT;
+        s=(state){0,0};
+        CHECK(ide_provider_execute(&explicit,&req,sink,&s)==IDE_PROVIDER_OK && s.count==2);
+    }
+    generation.transport.chat_url=NULL;
+    s=(state){0,0};
+    CHECK(ide_provider_execute(&explicit,&req,sink,&s)==IDE_PROVIDER_INVALID && !s.count);
     ide_http_cleanup();
     return 0;
 }

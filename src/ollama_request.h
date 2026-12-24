@@ -11,4 +11,13 @@ typedef ide_chat_message ide_ollama_message;
 /* Compatibility wrapper; same bounds and ownership as ide_chat_request. */
 int ide_ollama_request(ide_ollama_text, const ide_ollama_message *, size_t,
     int, char *, size_t, size_t *);
+typedef struct {
+    size_t context_tokens; /* num_ctx, zero keeps server default */
+    size_t output_tokens;  /* num_predict, zero keeps server default */
+} libai_ollama_generation_options;
+/* Explicit optional positive limits; each must fit a positive int.
+ * Zeroed options produce the same bytes as ide_ollama_request. */
+int libai_ollama_request_options(ide_ollama_text, const ide_ollama_message *,
+    size_t, int, libai_ollama_generation_options, char *, size_t, size_t *);
+
 #endif

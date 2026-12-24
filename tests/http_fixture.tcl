@@ -75,6 +75,16 @@ proc request {ch} {
             } else {set status "400 Bad Request";set body {}}
         } else {set status "400 Bad Request"}
         puts -nonewline $ch "HTTP/1.1 $status\r\nContent-Length: [string length $body]\r\nConnection: close\r\n\r\n$body"
+    } elseif {[string match "POST /api/chat-options *" $buffers($ch)]} {
+        set payload [string range $buffers($ch) [expr {$end+4}] end]
+        set status "200 OK"
+        set body {}
+        if {$payload eq {{"model":"abc","messages":[{"role":"user","content":"hi"}],"stream":false,"options":{"num_ctx":32768,"num_predict":4096}}}} {
+            set body {{"message":{"content":"a\u0000b"},"done":true}}
+        } elseif {$payload eq {{"model":"abc","messages":[{"role":"user","content":"hi"}],"stream":true,"options":{"num_ctx":32768,"num_predict":4096}}}} {
+            set body "{\"message\":{\"content\":\"a\\u0000b\"},\"done\":true}\n"
+        } else {set status "400 Bad Request"}
+        puts -nonewline $ch "HTTP/1.1 $status\r\nContent-Length: [string length $body]\r\nConnection: close\r\n\r\n$body"
     } elseif {[string match "POST /api/chat *" $buffers($ch)] &&
         [string range $buffers($ch) [expr {$end+4}] end] eq {{"model":"abc","messages":[{"role":"user","content":"hi"}],"stream":false}}} {
         set body {{"message":{"content":"a\u0000b"},"done":true}}

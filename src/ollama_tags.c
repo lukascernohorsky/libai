@@ -96,10 +96,10 @@ static int stream_receive(const char *p,size_t n,void *arg)
     if(rc && s->failure==IDE_PROVIDER_OK) s->failure=IDE_PROVIDER_PROTOCOL;
     return rc;
 }
-static ide_provider_result chat(void *ctx,const ide_provider_request *request,
+static ide_provider_result chat_with_options(const ide_ollama_config *cfg,
+    libai_ollama_generation_options options,const ide_provider_request *request,
     ide_provider_sink sink,void *arg)
 {
-    const ide_ollama_config *cfg=ctx;
     if(!(libai_ollama_config_capabilities(cfg) & LIBAI_CAP_CHAT)) return IDE_PROVIDER_INVALID;
     ide_provider_result result=IDE_PROVIDER_MEMORY;
     ide_ollama_message *messages=malloc(request->count*sizeof *messages);
@@ -123,8 +123,8 @@ static ide_provider_result chat(void *ctx,const ide_provider_request *request,
         }
         messages[i].content=(ide_ollama_text){m->content.data,m->content.len};
     }
-    if(ide_ollama_request((ide_ollama_text){request->model.data,request->model.len},
-        messages,request->count,streaming,body,IDE_JSON_MAX_BYTES+1u,&len)) {
+    if(libai_ollama_request_options((ide_ollama_text){request->model.data,request->model.len},
+        messages,request->count,streaming,options,body,IDE_JSON_MAX_BYTES+1u,&len)) {
         result=IDE_PROVIDER_INVALID;
         goto done;
     }
@@ -162,7 +162,29 @@ done:
     free(error); free(content); free(tokens); free(r.data); free(body); free(messages);
     return ide_cancelled(request->cancel)?IDE_PROVIDER_CANCELLED:result;
 }
+static ide_provider_result chat(void *ctx,const ide_provider_request *request,
+    ide_provider_sink sink,void *arg)
+{
+    return chat_with_options(ctx,(libai_ollama_generation_options){0},request,sink,arg);
+}
+static ide_provider_result generation_models(void *ctx,const ide_provider_request *request,
+    ide_provider_sink sink,void *arg)
+{
+    libai_ollama_generation_config *cfg=ctx;
+    return models(cfg? &cfg->transport:NULL,request,sink,arg);
+}
+static ide_provider_result generation_chat(void *ctx,const ide_provider_request *request,
+    ide_provider_sink sink,void *arg)
+{
+    const libai_ollama_generation_config *cfg=ctx;
+    if (!cfg) return IDE_PROVIDER_INVALID;
+    return chat_with_options(&cfg->transport,cfg->generation,request,sink,arg);
+}
 ide_provider ide_ollama_provider(ide_ollama_config *cfg)
 {
     return (ide_provider){cfg,models,chat,chat};
+}
+ide_provider libai_ollama_provider_generation(libai_ollama_generation_config *cfg)
+{
+    return (ide_provider){cfg,generation_models,generation_chat,generation_chat};
 }
