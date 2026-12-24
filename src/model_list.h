@@ -98,4 +98,37 @@ static inline int libai_model_list_find(const libai_model_list *list,
     }
     return 0;
 }
+
+#define LIBAI_HAVE_MODEL_LIST_SELECTION 1
+typedef enum {
+    LIBAI_MODEL_SELECTION_NONE,
+    LIBAI_MODEL_SELECTION_EXACT,
+    LIBAI_MODEL_SELECTION_FIRST
+} libai_model_selection_kind;
+typedef struct {
+    libai_model_selection_kind kind;
+    size_t index; /* SIZE_MAX when there is no selection */
+    ide_provider_text id; /* view of the current list */
+} libai_model_selection;
+
+/* Restore a prior exact ID in current list order, optionally selecting the
+ * first model if the ID is absent. A zero-length previous ID means no prior
+ * selection. The caller must keep prior ID bytes separate from list buffers
+ * when refreshing them. No provider request or automatic fallback occurs. */
+static inline int libai_model_list_select(const libai_model_list *list,
+    ide_provider_text previous,int select_first,libai_model_selection *out)
+{
+    if (!out) return -1;
+    *out=(libai_model_selection){LIBAI_MODEL_SELECTION_NONE,SIZE_MAX,{0}};
+    if (!list || (!previous.data && previous.len)) return -1;
+    size_t index=0;
+    int found=previous.len?libai_model_list_find(list,previous,&index):0;
+    if (found<0) return -1;
+    if (!found && !(select_first && list->count)) return 0;
+    ide_provider_text id;
+    if (libai_model_list_get(list,index,&id)) return -1;
+    *out=(libai_model_selection){found?LIBAI_MODEL_SELECTION_EXACT:
+        LIBAI_MODEL_SELECTION_FIRST,index,id};
+    return 0;
+}
 #endif

@@ -158,3 +158,13 @@ After applying the application's own allocation limits, collect the same
 unchanged response with `libai_model_list_sink()`. Counting retains duplicate
 IDs and UTF-8 byte lengths; an empty response needs zero storage. This pass
 does not contact the provider or repeat a network operation.
+
+After refreshing the model list in an interface, restore the previous exact ID
+using `libai_model_list_select()` with `select_first=0`. It returns an exact
+match or an explicitly unselected result. Pass `select_first=1` only if the
+application intentionally opts into choosing the first advertised model when
+the prior ID is missing. The selection status distinguishes that fallback
+from a restored exact match, and an empty list never selects a model. Keep the
+prior ID in independent storage before refreshing the list; the selected ID
+is a borrowed view of the new list and expires when that list is refreshed.
+This helper only chooses an interface selection: it does not send requests.

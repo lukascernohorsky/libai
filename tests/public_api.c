@@ -96,5 +96,10 @@ int main(void)
         model_list.count!=1 || libai_model_list_get(&model_list,0,&model_id) ||
         model_id.len!=5 || strcmp(model_id.data,"local"))
         return 7;
+    libai_model_selection selected;
+    if (libai_model_list_select(&model_list,(ide_provider_text){"local",5},0,&selected) ||
+        selected.kind!=LIBAI_MODEL_SELECTION_EXACT || selected.index!=0 ||
+        strcmp(selected.id.data,"local"))
+        return 8;
     return ide_provider_result_message(IDE_PROVIDER_OK) == NULL;
 }
