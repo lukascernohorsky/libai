@@ -11,5 +11,10 @@
 #include "http.h"
 #include "ollama_tags.h"
 #include "llama_provider.h"
+#include "context_budget.h"
+#include "model_context.h"
+#include "context_policy.h"
+#include "context_estimate.h"
+#include "provider_capabilities.h"
 
 #endif

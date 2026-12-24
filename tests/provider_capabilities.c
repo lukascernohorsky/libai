@@ -10,11 +10,11 @@ int main(void)
 {
     ide_provider p = {0};
     if (libai_provider_capabilities(NULL) || libai_provider_capabilities(&p)) return 1;
-    p.chat = stub;
-    if (libai_provider_capabilities(&p) != LIBAI_CAP_CHAT) return 2;
-    p.models = stub;
-    if (libai_provider_capabilities(&p) != (LIBAI_CAP_CHAT | LIBAI_CAP_MODELS)) return 3;
-    p.stream = stub;
-    return libai_provider_capabilities(&p) !=
-        (LIBAI_CAP_CHAT | LIBAI_CAP_MODELS | LIBAI_CAP_STREAM);
+    for (unsigned mask = 0; mask < 8; ++mask) {
+        p.models = (mask & LIBAI_CAP_MODELS) ? stub : NULL;
+        p.chat = (mask & LIBAI_CAP_CHAT) ? stub : NULL;
+        p.stream = (mask & LIBAI_CAP_STREAM) ? stub : NULL;
+        if (libai_provider_capabilities(&p) != mask) return 2;
+    }
+    return 0;
 }
