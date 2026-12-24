@@ -76,4 +76,51 @@ static inline int libai_context_make_report(libai_context_metadata metadata,
     out->utilization_known=1;
     return 0;
 }
+#define LIBAI_HAVE_CONTEXT_APPEND_PLAN 1
+typedef enum {
+    LIBAI_CONTEXT_APPEND_UNKNOWN,
+    LIBAI_CONTEXT_APPEND_FITS,
+    LIBAI_CONTEXT_APPEND_RECLAIM,
+    LIBAI_CONTEXT_APPEND_TOO_LARGE,
+    LIBAI_CONTEXT_APPEND_NO_BUDGET
+} libai_context_append_status;
+typedef struct {
+    libai_context_append_status status;
+    size_t input_budget;
+    size_t reclaim_tokens;
+    size_t remaining_after;
+} libai_context_append_plan;
+/* Assess prospective input without changing accounting or reclaiming history.
+ * A known runtime window and measured input are needed to say that input
+ * fits or needs reclamation. An incoming turn exceeding the entire input
+ * budget can be refused even before measuring current input. Remaining is
+ * meaningful for FITS; reclaim_tokens is meaningful for RECLAIM. */
+static inline int libai_context_plan_append(libai_context_metadata metadata,
+    libai_token_usage usage,size_t reserve,size_t incoming,
+    libai_context_append_plan *out)
+{
+    if (!out) return -1;
+    *out=(libai_context_append_plan){0};
+    size_t capacity=libai_model_context_effective(libai_context_reported_model(metadata));
+    if (!capacity) return 0;
+    if (reserve>=capacity) {
+        out->status=LIBAI_CONTEXT_APPEND_NO_BUDGET;
+        return 0;
+    }
+    out->input_budget=capacity-reserve;
+    if (incoming>out->input_budget) {
+        out->status=LIBAI_CONTEXT_APPEND_TOO_LARGE;
+        return 0;
+    }
+    if (!(usage.known & LIBAI_USAGE_INPUT)) return 0;
+    size_t allowed=out->input_budget-incoming;
+    if (usage.input>allowed) {
+        out->status=LIBAI_CONTEXT_APPEND_RECLAIM;
+        out->reclaim_tokens=usage.input-allowed;
+    } else {
+        out->status=LIBAI_CONTEXT_APPEND_FITS;
+        out->remaining_after=allowed-usage.input;
+    }
+    return 0;
+}
 #endif

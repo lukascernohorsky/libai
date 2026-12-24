@@ -78,3 +78,14 @@ with 4,096 reserved output tokens and 14,336 measured input tokens, the
 input budget is 28,672 and 50% is used. When no input measurement exists,
 utilization remains unknown rather than being displayed as 0%. The report
 also distinguishes matched, different and not-yet-reported runtime settings.
+
+
+Before appending a new turn, `libai_context_plan_append()` can assess its
+prospective input token count against the reported active window and the
+measured current input. It reports whether the turn fits, how many tokens
+must be reclaimed, whether the turn is too large by itself or whether
+capacity or usage information is still unknown. For the 28,672-token input
+budget above, adding an estimated 16,000 input tokens would require reclaiming
+1,664 tokens. This function only reports a plan; it neither changes accounting
+nor modifies conversation history. The caller still owns input measurement
+and token estimation.
