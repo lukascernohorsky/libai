@@ -12,6 +12,14 @@ static int record(void *p,const char *s,size_t n)
     c->count++;
     return 0;
 }
+static int unicode_record(void *p,const char *s,size_t n)
+{
+    unsigned *count=p;
+    const char expected[]="\"\xc4\x8d\"";
+    assert(n==sizeof expected-1 && !memcmp(s,expected,n));
+    ++*count;
+    return 0;
+}
 int main(void)
 {
     const char nd[]="{}\r\n\n[]\n";
@@ -68,5 +76,13 @@ int main(void)
     ide_sse_init(&s,a,sizeof a,b,sizeof b);
     assert(ide_sse_feed(&s,late,sizeof late-1,record,&c)!=0);
     assert(ide_sse_finish(&s)!=0 && c.count==0);
+    const char utf[]="\"\xc4\x8d\"\n";
+    unsigned count=0;
+    ide_ndjson_init(&n,a,sizeof a);
+    for(size_t i=0;i<sizeof utf-1;i++)
+        assert(!ide_ndjson_feed(&n,utf+i,1,unicode_record,&count));
+    assert(!ide_ndjson_finish(&n) && count==1);
     return 0;
 }
+
+/* Coordinated regression validation. */

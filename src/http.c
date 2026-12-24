@@ -29,6 +29,11 @@ static size_t receive(char *p,size_t size,size_t count,void *arg)
 }
 int ide_http_init(void) {return curl_global_init(CURL_GLOBAL_DEFAULT)==CURLE_OK?0:-1;}
 void ide_http_cleanup(void) {curl_global_cleanup();}
+const char *ide_http_tls_backend(void)
+{
+    const curl_version_info_data *info=curl_version_info(CURLVERSION_NOW);
+    return info && (info->features & CURL_VERSION_SSL) ? info->ssl_version : NULL;
+}
 static int progress(void *arg,curl_off_t a,curl_off_t b,curl_off_t c,curl_off_t d)
 {
     (void)a; (void)b; (void)c; (void)d;
