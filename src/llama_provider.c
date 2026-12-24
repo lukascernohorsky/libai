@@ -39,16 +39,16 @@ static size_t field(const char *p,const ide_json_token *t,size_t obj,const char 
         if(key(p,t[i],name)) return i+1;
     return 0;
 }
-static ide_provider_result list_decode(const response *r,const ide_provider_request *q,
+static ide_provider_result list_decode(const char *p,size_t len,const ide_cancel *cancel,
     ide_provider_sink sink,void *arg)
 {
+    if(!sink) return IDE_PROVIDER_INVALID;
     ide_json_token *t=malloc(4096u*sizeof *t);
     if(!t) return IDE_PROVIDER_MEMORY;
-    const char *p=r->data;
     size_t count;
     char name[1024];
     ide_provider_result result=IDE_PROVIDER_PROTOCOL;
-    if(ide_json_parse(p,r->len,t,4096,&count) || t[0].kind!=IDE_JSON_OBJECT ||
+    if(ide_json_parse(p,len,t,4096,&count) || t[0].kind!=IDE_JSON_OBJECT ||
         unique_keys(p,t,count)) goto done;
     size_t array=field(p,t,0,"data"),error=field(p,t,0,"error");
     if(error) {
@@ -59,7 +59,7 @@ static ide_provider_result list_decode(const response *r,const ide_provider_requ
     /* Validate every entry before emitting any model. */
     for(int pass=0;pass<2;++pass) {
         for(size_t i=array+1;i<t[array].next;i=t[i].next) {
-            if(ide_cancelled(q->cancel)) {result=IDE_PROVIDER_CANCELLED;goto done;}
+            if(ide_cancelled(cancel)) {result=IDE_PROVIDER_CANCELLED;goto done;}
             size_t id=field(p,t,i,"id"),n;
             if(!id || decode(p,t[id],name,sizeof name,&n) || !n) goto done;
             for(size_t j=0;j<n;++j)
@@ -72,7 +72,12 @@ static ide_provider_result list_decode(const response *r,const ide_provider_requ
     result=IDE_PROVIDER_OK;
 done:
     free(t);
-    return ide_cancelled(q->cancel)?IDE_PROVIDER_CANCELLED:result;
+    return ide_cancelled(cancel)?IDE_PROVIDER_CANCELLED:result;
+}
+ide_provider_result libai_llama_models_decode(const char *json,size_t len,
+    ide_provider_sink sink,void *arg)
+{
+    return list_decode(json,len,NULL,sink,arg);
 }
 static ide_provider_result models(void *ctx,const ide_provider_request *q,
     ide_provider_sink sink,void *arg)
@@ -85,7 +90,7 @@ static ide_provider_result models(void *ctx,const ide_provider_request *q,
     ide_http_result rc=ide_http_request_cancel(cfg->models_url,NULL,0,cfg->timeout_ms,
         IDE_JSON_MAX_BYTES,collect,&r,&status,q->cancel);
     ide_provider_result result=http_result(rc,status,q);
-    if(result==IDE_PROVIDER_OK) result=list_decode(&r,q,sink,arg);
+    if(result==IDE_PROVIDER_OK) result=list_decode(r.data,r.len,q->cancel,sink,arg);
     free(r.data);
     return ide_cancelled(q->cancel)?IDE_PROVIDER_CANCELLED:result;
 }

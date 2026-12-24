@@ -9,11 +9,19 @@
 #if !defined(LIBAI_HAVE_CONTEXT_USED_PERCENT) || !defined(LIBAI_HAVE_CONTEXT_REPORT) || \
     !defined(LIBAI_HAVE_CONTEXT_APPEND_PLAN) || !defined(LIBAI_HAVE_CONTEXT_SESSION) || \
     !defined(LIBAI_HAVE_CONTEXT_SESSION_COMPLETION) || \
-    !defined(LIBAI_HAVE_OLLAMA_GENERATION_OPTIONS) || !defined(LIBAI_HAVE_LLAMA_GENERATION_OPTIONS)
+    !defined(LIBAI_HAVE_OLLAMA_GENERATION_OPTIONS) || !defined(LIBAI_HAVE_LLAMA_GENERATION_OPTIONS) || \
+    !defined(LIBAI_HAVE_LLAMA_MODELS_DECODE)
 #error Missing public API feature declarations
 #endif
 #include <string.h>
 
+static int model_sink(ide_provider_event event,ide_provider_text text,void *arg)
+{
+    size_t *count=arg;
+    if (event!=IDE_PROVIDER_MODEL || text.len!=5 || memcmp(text.data,"local",5)) return -1;
+    ++*count;
+    return 0;
+}
 int main(void)
 {
     ide_provider_request req = {0};
@@ -72,5 +80,9 @@ int main(void)
     if (libai_llama_request_options(name,&message,1,0,llama.generation,json,sizeof json,&len) ||
         len!=strlen(json) || !strstr(json,"\"max_tokens\":4096"))
         return 5;
+    const char models[]="{\"data\":[{\"id\":\"local\"}]}";
+    size_t count=0;
+    if (libai_llama_models_decode(models,sizeof models-1,model_sink,&count) || count!=1)
+        return 6;
     return ide_provider_result_message(IDE_PROVIDER_OK) == NULL;
 }

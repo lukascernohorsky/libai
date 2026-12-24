@@ -6,6 +6,13 @@
 typedef struct { const char *models_url; long timeout_ms; const char *chat_url; } ide_llama_config;
 /* Borrowed explicit endpoints; no automatic network access or fallback. */
 ide_provider ide_llama_provider(ide_llama_config *);
+#define LIBAI_HAVE_LLAMA_MODELS_DECODE 1
+/* Decode a caller-provided model list without making a network request.
+ * Emit borrowed model IDs in server order as IDE_PROVIDER_MODEL events;
+ * consumers copy the text if retaining it beyond the callback. */
+ide_provider_result libai_llama_models_decode(const char *,size_t,
+    ide_provider_sink,void *);
+
 #define LIBAI_HAVE_LLAMA_GENERATION_OPTIONS 1
 typedef struct {
     ide_llama_config transport;

@@ -121,3 +121,11 @@ without changing the last observed runtime window. Call
 to record replacement usage and an optional newly observed runtime together.
 A zero runtime argument means the completion had no new runtime information;
 use the separate runtime observation function to explicitly clear it.
+
+
+A consumer with an existing llama.cpp/OpenAI-compatible model-list response
+can pass its JSON to `libai_llama_models_decode()` without making a request.
+It uses the same decoder as the live models operation and emits model IDs
+in response order, preserving their UTF-8 bytes and multiplicity. Copy
+callback text if keeping it beyond the callback. The corresponding Ollama
+entry point remains `ide_ollama_tags_decode()`.
