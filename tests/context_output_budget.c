@@ -21,5 +21,9 @@ int main(void)
     CHECK(libai_context_output_budget(b,0,NULL)==-1);
     b.capacity=0;
     CHECK(libai_context_output_budget(b,0,&out)==-1 && !out);
+    b=(libai_context_budget){16,15,2};
+    CHECK(libai_context_output_budget(b,0,&out)==-1 && !out);
+    b=(libai_context_budget){16,0,17};
+    CHECK(libai_context_output_budget(b,0,&out)==-1 && !out);
     return 0;
 }
