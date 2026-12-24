@@ -35,4 +35,30 @@ static inline libai_context_pressure libai_model_context_pressure(
     if (reserve>=capacity || used>=capacity-reserve) return LIBAI_CONTEXT_FULL;
     return LIBAI_CONTEXT_AVAILABLE;
 }
+/* Keep a configuration request separate from an observed runtime window.
+ * Zero means unavailable; a requested limit does not establish capacity. */
+typedef struct {
+    size_t model_limit;
+    size_t requested_runtime_limit;
+    size_t reported_runtime_limit;
+} libai_context_metadata;
+typedef enum {
+    LIBAI_RUNTIME_UNKNOWN,
+    LIBAI_RUNTIME_REQUESTED,
+    LIBAI_RUNTIME_REPORTED,
+    LIBAI_RUNTIME_MATCHED,
+    LIBAI_RUNTIME_DIFFERENT
+} libai_runtime_status;
+static inline libai_runtime_status libai_context_runtime_status(libai_context_metadata m)
+{
+    if (!m.reported_runtime_limit)
+        return m.requested_runtime_limit?LIBAI_RUNTIME_REQUESTED:LIBAI_RUNTIME_UNKNOWN;
+    if (!m.requested_runtime_limit) return LIBAI_RUNTIME_REPORTED;
+    return m.requested_runtime_limit==m.reported_runtime_limit?
+        LIBAI_RUNTIME_MATCHED:LIBAI_RUNTIME_DIFFERENT;
+}
+static inline libai_model_context libai_context_reported_model(libai_context_metadata m)
+{
+    return (libai_model_context){m.model_limit,m.reported_runtime_limit};
+}
 #endif

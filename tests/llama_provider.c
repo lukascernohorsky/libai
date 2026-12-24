@@ -57,6 +57,21 @@ int main(int argc,char **argv)
         CHECK(err.code==expected[i] && err.http_status==(i==6?500:0));
         CHECK(s.done==(i==0) && s.count==counts[i]);
     }
+    /* Compatible providers may report usage across the completion and a later
+     * usage-only chunk. Omitted fields retain the latest measured value. */
+    const char *usage_cases[]={"output","input","both"};
+    const size_t inputs[]={42,0,50},outputs[]={7,2,0};
+    libai_token_usage usage;
+    q.usage=&usage;
+    for(size_t i=0;i<sizeof usage_cases/sizeof *usage_cases;++i) {
+        snprintf(url,sizeof url,"%s/llama-usage-%s",argv[1],usage_cases[i]);
+        usage=(libai_token_usage){99,99,3};
+        s=(state){0};
+        CHECK(ide_provider_execute(&p,&q,sink,&s)==IDE_PROVIDER_OK && s.count==2 && s.done);
+        CHECK(usage.known==(LIBAI_USAGE_INPUT|LIBAI_USAGE_OUTPUT));
+        CHECK(usage.input==inputs[i] && usage.output==outputs[i]);
+    }
+    q.usage=NULL;
     ide_cancel cancel;
     ide_cancel_init(&cancel);
     q.cancel=&cancel;
@@ -69,6 +84,25 @@ int main(int argc,char **argv)
     cfg.timeout_ms=100;
     snprintf(url,sizeof url,"%s/llama-slow",argv[1]);
     CHECK(ide_provider_execute(&p,&q,sink,&s)==IDE_PROVIDER_TIMEOUT && !s.done);
+    /* Opt-in output limits preserve model discovery and both completion modes. */
+    libai_llama_generation_config generation={{url,5000,url},{4096}};
+    ide_provider explicit=libai_llama_provider_generation(&generation);
+    snprintf(url,sizeof url,"%s/v1/models",argv[1]);
+    ide_provider_request list={.operation=IDE_PROVIDER_MODELS};
+    s=(state){.models=1};
+    CHECK(ide_provider_execute(&explicit,&list,sink,&s)==IDE_PROVIDER_OK && s.count==2);
+    snprintf(url,sizeof url,"%s/llama-options",argv[1]);
+    q.usage=&usage;
+    for(int stream=0;stream<=1;++stream) {
+        q.operation=stream?IDE_PROVIDER_STREAM:IDE_PROVIDER_CHAT;
+        s=(state){0};
+        CHECK(ide_provider_execute(&explicit,&q,sink,&s)==IDE_PROVIDER_OK);
+        CHECK(s.count==(stream?2:1) && s.done);
+        CHECK(usage.known==(LIBAI_USAGE_INPUT|LIBAI_USAGE_OUTPUT) && usage.input==42 && usage.output==7);
+    }
+    generation.transport.chat_url=NULL;
+    s=(state){0};
+    CHECK(ide_provider_execute(&explicit,&q,sink,&s)==IDE_PROVIDER_INVALID && !s.count);
     ide_http_cleanup();
     return 0;
 }

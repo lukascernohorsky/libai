@@ -3,6 +3,7 @@
 #include "ollama_request.h"
 #include "json.h"
 #include <stdio.h>
+#include <limits.h>
 #include <stdlib.h>
 #include <string.h>
 #define CHECK(x) do { if (!(x)) { fprintf(stderr,"failure line %d\n",__LINE__); return 1; } } while (0)
@@ -20,6 +21,21 @@ int main(void)
     CHECK(!ide_chat_request(model,m,3,1,out,sizeof out,&n));
     CHECK(n==strlen(expected) && !strcmp(out,expected));
     CHECK(!ide_json_parse(out,n,t,64,&tokens));
+    CHECK(!libai_llama_request_options(model,m,3,1,
+        (libai_llama_generation_options){0},legacy,sizeof legacy,&l));
+    CHECK(n==l && !memcmp(out,legacy,n+1));
+    for (int stream=0;stream<=1;++stream) {
+        const libai_llama_generation_options options={4096};
+        CHECK(!libai_llama_request_options(model,m,3,stream,options,legacy,sizeof legacy,&l));
+        CHECK(l==strlen(legacy) && strstr(legacy,"\"max_tokens\":4096}"));
+        CHECK(!ide_json_parse(legacy,l,t,64,&tokens));
+        CHECK(!libai_llama_request_options(model,m,3,stream,options,legacy,l+1,&tokens) && tokens==l);
+        CHECK(libai_llama_request_options(model,m,3,stream,options,legacy,l,&tokens)==-1 && !tokens);
+    }
+    CHECK(libai_llama_request_options(model,m,3,1,
+        (libai_llama_generation_options){(size_t)INT_MAX+1u},legacy,sizeof legacy,&l)==-1 && !l);
+    CHECK(libai_llama_request_options(model,m,3,1,(libai_llama_generation_options){4096},
+        legacy,sizeof legacy,NULL)==-1);
     CHECK(!ide_ollama_request(model,m,3,1,legacy,sizeof legacy,&l));
     CHECK(l==n && !memcmp(out,legacy,n+1));
     CHECK(ide_chat_request(model,m,3,1,out,n,&l)==-1 && l==0);

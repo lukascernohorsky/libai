@@ -2,6 +2,7 @@
 #include "ollama_request.h"
 #include "json.h"
 #include <stdio.h>
+#include <limits.h>
 #include <string.h>
 #define CHECK(x) do { if(!(x)) { fprintf(stderr,"failure line %d\n",__LINE__); return 1; } } while(0)
 int main(void)
@@ -36,5 +37,25 @@ int main(void)
     m[0].content=(ide_ollama_text){"\xf0\x9f\x98\x80",4};
     CHECK(!ide_ollama_request(model,m,3,1,out,sizeof out,&n));
     CHECK(!ide_json_parse(out,n,t,64,&count));
+    char ordinary[512];
+    size_t ordinary_len;
+    CHECK(!ide_ollama_request(model,m,3,1,ordinary,sizeof ordinary,&ordinary_len));
+    CHECK(!libai_ollama_request_options(model,m,3,1,(libai_ollama_generation_options){0},out,sizeof out,&n));
+    CHECK(n==ordinary_len && !memcmp(out,ordinary,n+1));
+    const libai_ollama_generation_options opts[]={{32768,0},{0,4096},{32768,4096}};
+    const char *suffixes[]={"\"options\":{\"num_ctx\":32768}}",
+        "\"options\":{\"num_predict\":4096}}",
+        "\"options\":{\"num_ctx\":32768,\"num_predict\":4096}}"};
+    for(size_t i=0;i<sizeof opts/sizeof *opts;++i)
+        for(int stream=0;stream<=1;++stream) {
+            CHECK(!libai_ollama_request_options(model,m,3,stream,opts[i],out,sizeof out,&n));
+            CHECK(n==strlen(out) && strstr(out,suffixes[i]));
+            CHECK(!ide_json_parse(out,n,t,64,&count));
+            CHECK(!libai_ollama_request_options(model,m,3,stream,opts[i],out,n+1,&count) && count==n);
+            CHECK(libai_ollama_request_options(model,m,3,stream,opts[i],out,n,&count)==-1 && !count);
+        }
+    CHECK(libai_ollama_request_options(model,m,3,1,
+        (libai_ollama_generation_options){(size_t)INT_MAX+1u,0},out,sizeof out,&n)==-1 && !n);
+    CHECK(libai_ollama_request_options(model,m,3,1,opts[0],out,sizeof out,NULL)==-1);
     return 0;
 }

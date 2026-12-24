@@ -14,5 +14,14 @@ int main(void)
     assert(!libai_estimate_calibrated(1,40,12,&out) && out==1);
     assert(libai_estimate_calibrated(SIZE_MAX,40,12,&out)==-1 && out==0);
     assert(libai_estimate_calibrated(100,0,12,&out)==-1);
+    assert(libai_estimate_calibrated(100,40,0,&out)==-1 && out==0);
+    assert(libai_estimate_calibrated(100,40,12,NULL)==-1);
+    for (size_t sample_bytes=1;sample_bytes<=32;++sample_bytes)
+        for (size_t sample_tokens=1;sample_tokens<=32;++sample_tokens)
+            for (size_t bytes=0;bytes<=64;++bytes) {
+                size_t expected=(bytes*sample_tokens+sample_bytes-1)/sample_bytes;
+                assert(!libai_estimate_calibrated(bytes,sample_bytes,sample_tokens,&out));
+                assert(out==expected);
+            }
     return 0;
 }

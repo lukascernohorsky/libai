@@ -16,6 +16,18 @@ pkg install curl pkgconf tcl86 and make check TCLSH=tclsh8.6.
     make check
     make install PREFIX=/usr/local
 
+To verify an installation without writing to the system prefix, stage it
+in a new directory and compile a consumer against the installed headers
+and archive:
+
+    make install DESTDIR="$PWD/stage" PREFIX=/usr/local
+    make check-installed INSTALLED_PREFIX="$PWD/stage/usr/local"
+
+The installed consumer check includes the recent generation and
+context-session APIs and makes no provider requests. Use
+`INSTALLED_PREFIX` for the consumer so BSD make does not interpret
+`DESTDIR` as a compiler sysroot.
+
 Link build/libai.a followed by pkg-config --libs libcurl. Include src during
 development or PREFIX/include/libai after installation. Initialize HTTP once
 with ide_http_init(), configure explicit URLs in ollama_tags.h or
@@ -36,3 +48,67 @@ Link `libai.a` and libcurl (use `pkg-config --libs libcurl`). The
 stable binary ABI. Initialize HTTP before provider requests and clean up
 after all requests finish. Request and event buffers are borrowed for the
 call duration. Existing `ide_` symbols remain supported.
+
+Use `libai_ollama_config_capabilities()` and
+`libai_llama_config_capabilities()` to determine which operations have
+nonempty configured endpoints and a positive timeout without making a
+request. The returned flags describe local configuration only, not remote
+server availability or model support. `libai_provider_capabilities()`
+continues to describe methods supported by an adapter.
+
+For explicit Ollama generation preferences, configure
+`libai_ollama_generation_config` and construct the adapter with
+`libai_ollama_provider_generation()`. Positive `context_tokens` and
+`output_tokens` request the `num_ctx` and `num_predict` options respectively;
+zero omits that option, leaving the server default. These are requested
+settings, not a confirmation of the model's actual runtime window.
+The original adapter constructor and request encoding are unchanged.
+
+For llama.cpp/OpenAI-compatible chat endpoints, configure
+`libai_llama_generation_config` and use
+`libai_llama_provider_generation()` to request a positive
+`output_tokens` limit in the `max_tokens` field. Zero omits the option;
+this extension does not try to override the active context window.
+Use only with endpoints supporting this field, and interpret the measured
+usage and completion result as before.
+
+For a context-usage indicator, pass the model and active runtime limits,
+accounted input tokens and reserved output tokens to
+`libai_context_used_percent()`. It reports the integer percentage of the
+effective input budget, with 100 indicating full or over budget. An unknown
+runtime capacity or zero input budget produces an error, not a misleading
+percentage.
+
+
+For a complete indicator, keep a requested runtime size distinct from a
+reported active size in `libai_context_metadata` and call
+`libai_context_make_report()` with the input measurement for that same
+context and the reserved output budget. A request for 32,768 tokens alone,
+even for a model advertising a maximum of 393,216 tokens, leaves runtime
+capacity unknown. A reported active size of 32,768 gives a known capacity;
+with 4,096 reserved output tokens and 14,336 measured input tokens, the
+input budget is 28,672 and 50% is used. When no input measurement exists,
+utilization remains unknown rather than being displayed as 0%. The report
+also distinguishes matched, different and not-yet-reported runtime settings.
+
+
+Before appending a new turn, `libai_context_plan_append()` can assess its
+prospective input token count against the reported active window and the
+measured current input. It reports whether the turn fits, how many tokens
+must be reclaimed, whether the turn is too large by itself or whether
+capacity or usage information is still unknown. For the 28,672-token input
+budget above, adding an estimated 16,000 input tokens would require reclaiming
+1,664 tokens. This function only reports a plan; it neither changes accounting
+nor modifies conversation history. The caller still owns input measurement
+and token estimation.
+
+
+A consumer can maintain these observations across requests using
+`libai_context_session_begin()`, `libai_context_session_request_runtime()`,
+`libai_context_session_observe_runtime()` and
+`libai_context_session_observe_usage()`. The session report and append-plan
+helpers use the same stored metadata and measurement. Requesting a different
+runtime size does not change the last observed one; when the reported runtime
+actually changes, the old measurement is cleared. Begin a new session when
+switching models or conversations to avoid displaying stale usage.
+This is caller-owned state, checked without contacting a server.

@@ -22,14 +22,14 @@ int main(void)
 {
     fixture f={0};
     ide_provider p={&f,run,run,NULL};
-    ide_provider_request r={IDE_PROVIDER_MODELS,{NULL,0},NULL,0};
+    ide_provider_request r={.operation=IDE_PROVIDER_MODELS};
     ide_provider_error err={IDE_PROVIDER_HTTP_STATUS,503};
     r.error=&err;
     CHECK(ide_provider_execute(&p,&r,sink,&f)==IDE_PROVIDER_OK);
     CHECK(err.code==IDE_PROVIDER_OK && !err.http_status);
     CHECK(f.calls==1 && f.events==1 && f.event==IDE_PROVIDER_MODEL);
     ide_provider_message m={IDE_PROVIDER_USER,{"hi",2}};
-    r=(ide_provider_request){IDE_PROVIDER_CHAT,{"local",5},&m,1};
+    r=(ide_provider_request){.operation=IDE_PROVIDER_CHAT,.model={"local",5},.messages=&m,.count=1};
     CHECK(ide_provider_execute(&p,&r,sink,&f)==IDE_PROVIDER_OK);
     CHECK(f.calls==2 && f.event==IDE_PROVIDER_CONTENT);
     r.operation=IDE_PROVIDER_STREAM;
