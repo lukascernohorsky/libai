@@ -129,3 +129,19 @@ It uses the same decoder as the live models operation and emits model IDs
 in response order, preserving their UTF-8 bytes and multiplicity. Copy
 callback text if keeping it beyond the callback. The corresponding Ollama
 entry point remains `ide_ollama_tags_decode()`.
+
+
+A consumer can collect either provider's model IDs using the caller-owned
+`libai_model_list` helper, without allocating per callback:
+
+    char storage[4096];
+    libai_model_list_entry entries[64];
+    libai_model_list list = libai_model_list_begin(storage, sizeof storage, entries, 64);
+    if (libai_llama_models_decode(json, json_len, libai_model_list_sink, &list) != IDE_PROVIDER_OK)
+        libai_model_list_reset(&list);
+
+The same sink works with `ide_ollama_tags_decode()` and the explicit models
+operation. Read entries with `libai_model_list_get()`, or restore a model
+selection with `libai_model_list_find()` using the exact ID returned earlier.
+The caller owns the buffers, and model views expire when they are reused.
+Discard a partial list after any unsuccessful operation.

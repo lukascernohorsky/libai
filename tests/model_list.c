@@ -1,0 +1,55 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+#include "libai.h"
+#include <stdio.h>
+#include <string.h>
+#define CHECK(x) do { if (!(x)) { fprintf(stderr,"line %d: %s\n",__LINE__,#x); return 1; } } while (0)
+int main(void)
+{
+    char storage[128];
+    libai_model_list_entry entries[4];
+    libai_model_list list=libai_model_list_begin(storage,sizeof storage,entries,4);
+    const char ollama[]="{\"models\":[{\"name\":\"local:latest\"},{\"model\":\"local/\\u010desk\\u00fd:q4\"},{\"name\":\"local:latest\"}]}";
+    const char *names[]={"local:latest","local/\xc4\x8d" "esk\xc3\xbd:q4","local:latest"};
+    CHECK(ide_ollama_tags_decode(ollama,sizeof ollama-1,libai_model_list_sink,&list)==IDE_PROVIDER_OK);
+    CHECK(list.count==3);
+    size_t bytes=0;
+    for (size_t i=0;i<3;++i) {
+        ide_provider_text view;
+        CHECK(!libai_model_list_get(&list,i,&view));
+        CHECK(view.len==strlen(names[i]) && !strcmp(view.data,names[i]));
+        bytes+=view.len+1;
+    }
+    CHECK(list.text_used==bytes);
+    size_t index=9;
+    CHECK(libai_model_list_find(&list,(ide_provider_text){names[1],strlen(names[1])},&index)==1 && index==1);
+    CHECK(libai_model_list_find(&list,(ide_provider_text){"local:latest",12},&index)==1 && index==0);
+    CHECK(libai_model_list_find(&list,(ide_provider_text){"local",5},&index)==0);
+    CHECK(libai_model_list_find(&list,(ide_provider_text){"LOCAL:latest",12},&index)==0);
+    CHECK(!libai_model_list_reset(&list) && !list.count && !list.text_used);
+    const char compatible[]="{\"data\":[{\"id\":\"local/\\u65e5\\u672c:latest\"},{\"id\":\"another\"}]}";
+    CHECK(libai_llama_models_decode(compatible,sizeof compatible-1,libai_model_list_sink,&list)==IDE_PROVIDER_OK);
+    CHECK(list.count==2);
+    ide_provider_text view;
+    CHECK(!libai_model_list_get(&list,0,&view) &&
+        !strcmp(view.data,"local/\xe6\x97\xa5\xe6\x9c\xac:latest"));
+    CHECK(!libai_model_list_get(&list,1,&view) && !strcmp(view.data,"another"));
+    CHECK(libai_model_list_get(&list,2,&view)==-1 && !view.data && !view.len);
+    CHECK(libai_model_list_find(&list,(ide_provider_text){"local:latest",12},&index)==0);
+    /* A caller-sized exact-fit store includes the terminating NUL. One
+     * more ordinary entry is refused without pretending the list is complete. */
+    char small[6];
+    libai_model_list_entry one[1];
+    list=libai_model_list_begin(small,sizeof small,one,1);
+    const char fit[]="{\"data\":[{\"id\":\"abcde\"}]}";
+    CHECK(libai_llama_models_decode(fit,sizeof fit-1,libai_model_list_sink,&list)==IDE_PROVIDER_OK);
+    CHECK(list.count==1 && list.text_used==sizeof small && !strcmp(small,"abcde"));
+    CHECK(!libai_model_list_reset(&list));
+    const char extra[]="{\"data\":[{\"id\":\"abcde\"},{\"id\":\"second\"}]}";
+    CHECK(libai_llama_models_decode(extra,sizeof extra-1,libai_model_list_sink,&list)==IDE_PROVIDER_SINK);
+    CHECK(list.count==1 && list.text_used==sizeof small && !strcmp(small,"abcde"));
+    CHECK(!libai_model_list_reset(&list));
+    const char empty[]="{\"data\":[]}";
+    CHECK(libai_llama_models_decode(empty,sizeof empty-1,libai_model_list_sink,&list)==IDE_PROVIDER_OK);
+    CHECK(!list.count && !list.text_used);
+    return 0;
+}

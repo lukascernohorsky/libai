@@ -13,6 +13,7 @@
 #include "llama_provider.h"
 #include "context_budget.h"
 #include "model_context.h"
+#include "model_list.h"
 #include "context_policy.h"
 #include "context_session.h"
 #include "context_estimate.h"
