@@ -12,4 +12,12 @@ typedef struct { ide_chat_role role; ide_chat_text content; } ide_chat_message;
  * Maximum JSON size 1 MiB. No tools, credentials or provider defaults. */
 int ide_chat_request(ide_chat_text, const ide_chat_message *, size_t,
     int, char *, size_t, size_t *);
+typedef struct {
+    size_t output_tokens; /* max_tokens, zero keeps server default */
+} libai_llama_generation_options;
+/* Explicit optional output limit fitting a positive int. Zero produces
+ * the ordinary request unchanged. No runtime context override is assumed. */
+int libai_llama_request_options(ide_chat_text, const ide_chat_message *, size_t,
+    int, libai_llama_generation_options, char *, size_t, size_t *);
+
 #endif

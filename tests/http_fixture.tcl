@@ -28,6 +28,15 @@ proc request {ch} {
         if {$payload eq {{"model":"abc","messages":[{"role":"user","content":"hi"}],"stream":false}} &&
             [string match "POST /llama-chat *" $buffers($ch)]} {
             set body {{"choices":[{"index":0,"message":{"role":"assistant","content":"a\u0000b"},"finish_reason":"stop"}]}}
+        } elseif {[string match "POST /llama-options *" $buffers($ch)] &&
+            $payload eq {{"model":"abc","messages":[{"role":"user","content":"hi"}],"stream":false,"max_tokens":4096}}} {
+            set body {{"choices":[{"index":0,"message":{"role":"assistant","content":"a\u0000b"},"finish_reason":"stop"}],"usage":{"prompt_tokens":42,"completion_tokens":7}}}
+        } elseif {[string match "POST /llama-options *" $buffers($ch)] &&
+            $payload eq {{"model":"abc","messages":[{"role":"user","content":"hi"}],"stream":true,"max_tokens":4096,"stream_options":{"include_usage":true}}}} {
+            set chunk {{"choices":[{"index":0,"delta":{"content":"a\u0000b"},"finish_reason":null}]}}
+            set tail {{"choices":[{"index":0,"delta":{"content":"c"},"finish_reason":"stop"}]}}
+            set usage {{"choices":[],"usage":{"prompt_tokens":42,"completion_tokens":7}}}
+            set body "data: $chunk\n\ndata: $tail\n\ndata: $usage\n\ndata: \[DONE\]\n\n"
         } elseif {$payload eq {{"model":"abc","messages":[{"role":"user","content":"hi"}],"stream":true,"stream_options":{"include_usage":true}}}} {
             set chunk_start {{"choices":[{"index":0,"delta":{"content":"a\u0000b"},"finish_reason":null}],"usage":{"prompt_tokens":42,"completion_tokens":2}}}
             set tail {{"choices":[{"index":0,"delta":{"content":"c"},"finish_reason":"stop"}]}}

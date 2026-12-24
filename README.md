@@ -52,6 +52,14 @@ zero omits that option, leaving the server default. These are requested
 settings, not a confirmation of the model's actual runtime window.
 The original adapter constructor and request encoding are unchanged.
 
+For llama.cpp/OpenAI-compatible chat endpoints, configure
+`libai_llama_generation_config` and use
+`libai_llama_provider_generation()` to request a positive
+`output_tokens` limit in the `max_tokens` field. Zero omits the option;
+this extension does not try to override the active context window.
+Use only with endpoints supporting this field, and interpret the measured
+usage and completion result as before.
+
 For a context-usage indicator, pass the model and active runtime limits,
 accounted input tokens and reserved output tokens to
 `libai_context_used_percent()`. It reports the integer percentage of the

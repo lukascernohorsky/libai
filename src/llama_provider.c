@@ -142,10 +142,10 @@ static int receive_stream(const char *p,size_t n,void *arg)
     if(rc && s->failure==IDE_PROVIDER_OK) s->failure=IDE_PROVIDER_PROTOCOL;
     return rc;
 }
-static ide_provider_result chat(void *ctx,const ide_provider_request *q,
+static ide_provider_result chat_with_options(const ide_llama_config *cfg,
+    libai_llama_generation_options options,const ide_provider_request *q,
     ide_provider_sink sink,void *arg)
 {
-    const ide_llama_config *cfg=ctx;
     if(!(libai_llama_config_capabilities(cfg) & LIBAI_CAP_CHAT)) return IDE_PROVIDER_INVALID;
     int streaming=q->operation==IDE_PROVIDER_STREAM;
     ide_provider_result result=IDE_PROVIDER_MEMORY;
@@ -167,8 +167,8 @@ static ide_provider_result chat(void *ctx,const ide_provider_request *q,
         }
         messages[i].content=(ide_chat_text){q->messages[i].content.data,q->messages[i].content.len};
     }
-    if(ide_chat_request((ide_chat_text){q->model.data,q->model.len},messages,q->count,
-        streaming,body,IDE_JSON_MAX_BYTES+1u,&len)) {result=IDE_PROVIDER_INVALID;goto done;}
+    if(libai_llama_request_options((ide_chat_text){q->model.data,q->model.len},messages,q->count,
+        streaming,options,body,IDE_JSON_MAX_BYTES+1u,&len)) {result=IDE_PROVIDER_INVALID;goto done;}
     if(streaming && q->usage) {
         static const char suffix[]=",\"stream_options\":{\"include_usage\":true}}";
         if(!len || body[len-1]!='}' || sizeof suffix-1 > IDE_JSON_MAX_BYTES-(len-1)) {
@@ -212,7 +212,29 @@ done:
     free(tokens);free(content);free(event);free(r.data);free(body);free(messages);
     return ide_cancelled(q->cancel)?IDE_PROVIDER_CANCELLED:result;
 }
+static ide_provider_result chat(void *ctx,const ide_provider_request *q,
+    ide_provider_sink sink,void *arg)
+{
+    return chat_with_options(ctx,(libai_llama_generation_options){0},q,sink,arg);
+}
+static ide_provider_result generation_models(void *ctx,const ide_provider_request *q,
+    ide_provider_sink sink,void *arg)
+{
+    libai_llama_generation_config *cfg=ctx;
+    return models(cfg? &cfg->transport:NULL,q,sink,arg);
+}
+static ide_provider_result generation_chat(void *ctx,const ide_provider_request *q,
+    ide_provider_sink sink,void *arg)
+{
+    const libai_llama_generation_config *cfg=ctx;
+    if (!cfg) return IDE_PROVIDER_INVALID;
+    return chat_with_options(&cfg->transport,cfg->generation,q,sink,arg);
+}
 ide_provider ide_llama_provider(ide_llama_config *cfg)
 {
     return (ide_provider){cfg,models,chat,chat};
+}
+ide_provider libai_llama_provider_generation(libai_llama_generation_config *cfg)
+{
+    return (ide_provider){cfg,generation_models,generation_chat,generation_chat};
 }

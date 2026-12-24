@@ -2,6 +2,8 @@
 #include "chat_request.h"
 #include "json.h"
 #include <string.h>
+#include <limits.h>
+#include <stdio.h>
 typedef struct { char *p; size_t n, cap; } writer;
 static int put(writer *w, const char *p, size_t n)
 {
@@ -66,4 +68,24 @@ int ide_chat_request(ide_chat_text model,const ide_chat_message *m,size_t count,
     }
     if(!literal(&w,stream?"],\"stream\":true}":"],\"stream\":false}")) return -1;
     out[w.n]='\0'; *len=w.n; return 0;
+}
+
+int libai_llama_request_options(ide_chat_text model,const ide_chat_message *m,
+    size_t count,int stream,libai_llama_generation_options opts,
+    char *out,size_t cap,size_t *len)
+{
+    if (!len) return -1;
+    *len=0;
+    if (opts.output_tokens>INT_MAX) return -1;
+    if (ide_chat_request(model,m,count,stream,out,cap,len)) return -1;
+    if (!opts.output_tokens) return 0;
+    size_t start=*len-1;
+    char suffix[64];
+    int n=snprintf(suffix,sizeof suffix,",\"max_tokens\":%zu}",opts.output_tokens);
+    *len=0;
+    if (n<0 || (size_t)n>=sizeof suffix || (size_t)n>=cap-start ||
+        (size_t)n>IDE_JSON_MAX_BYTES-start) return -1;
+    memcpy(out+start,suffix,(size_t)n+1);
+    *len=start+(size_t)n;
+    return 0;
 }
