@@ -19,5 +19,21 @@ int main(void) {
     assert(libai_context_warn(c,SIZE_MAX-2,1,100)==0);
     assert(libai_context_warn(c,SIZE_MAX-1,1,100)==1);
     assert(libai_context_warn(c,SIZE_MAX-1,1,0)==0);
+    /* Compare the exact warning boundary against simple integer arithmetic
+     * for ordinary small capacities, reserves, and every valid percentage. */
+    for (size_t cap=1;cap<=64;cap++)
+        for (size_t reserve=0;reserve<cap;reserve++)
+            for (unsigned percent=0;percent<=100;percent++) {
+                c=(libai_model_context){0,cap};
+                size_t budget=cap-reserve;
+                size_t threshold=(budget*percent+99)/100;
+                if (!percent) {
+                    assert(libai_context_warn(c,0,reserve,percent)==0);
+                    assert(libai_context_warn(c,budget,reserve,percent)==0);
+                } else {
+                    assert(libai_context_warn(c,threshold-1,reserve,percent)==0);
+                    assert(libai_context_warn(c,threshold,reserve,percent)==1);
+                }
+            }
     return 0;
 }
