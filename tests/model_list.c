@@ -20,6 +20,9 @@ int main(void)
         bytes+=view.len+1;
     }
     CHECK(list.text_used==bytes);
+    libai_model_list_size size={0};
+    CHECK(ide_ollama_tags_decode(ollama,sizeof ollama-1,libai_model_list_measure,&size)==IDE_PROVIDER_OK);
+    CHECK(size.entry_count==list.count && size.text_bytes==bytes);
     size_t index=9;
     CHECK(libai_model_list_find(&list,(ide_provider_text){names[1],strlen(names[1])},&index)==1 && index==1);
     CHECK(libai_model_list_find(&list,(ide_provider_text){"local:latest",12},&index)==1 && index==0);
@@ -29,6 +32,9 @@ int main(void)
     const char compatible[]="{\"data\":[{\"id\":\"local/\\u65e5\\u672c:latest\"},{\"id\":\"another\"}]}";
     CHECK(libai_llama_models_decode(compatible,sizeof compatible-1,libai_model_list_sink,&list)==IDE_PROVIDER_OK);
     CHECK(list.count==2);
+    size=(libai_model_list_size){0};
+    CHECK(libai_llama_models_decode(compatible,sizeof compatible-1,libai_model_list_measure,&size)==IDE_PROVIDER_OK);
+    CHECK(size.entry_count==list.count && size.text_bytes==list.text_used);
     ide_provider_text view;
     CHECK(!libai_model_list_get(&list,0,&view) &&
         !strcmp(view.data,"local/\xe6\x97\xa5\xe6\x9c\xac:latest"));
@@ -51,5 +57,10 @@ int main(void)
     const char empty[]="{\"data\":[]}";
     CHECK(libai_llama_models_decode(empty,sizeof empty-1,libai_model_list_sink,&list)==IDE_PROVIDER_OK);
     CHECK(!list.count && !list.text_used);
+    size=(libai_model_list_size){0};
+    CHECK(libai_llama_models_decode(empty,sizeof empty-1,libai_model_list_measure,&size)==IDE_PROVIDER_OK);
+    CHECK(!size.entry_count && !size.text_bytes);
+    CHECK(libai_llama_models_decode(fit,sizeof fit-1,libai_model_list_measure,&size)==IDE_PROVIDER_OK);
+    CHECK(size.entry_count==1 && size.text_bytes==sizeof small);
     return 0;
 }

@@ -145,3 +145,16 @@ operation. Read entries with `libai_model_list_get()`, or restore a model
 selection with `libai_model_list_find()` using the exact ID returned earlier.
 The caller owns the buffers, and model views expire when they are reused.
 Discard a partial list after any unsuccessful operation.
+
+For a model-list response already in memory, a first offline decode can count
+the exact entry and text-buffer requirements without copying IDs:
+
+    libai_model_list_size needed = {0};
+    if (libai_llama_models_decode(json, json_len, libai_model_list_measure, &needed) == IDE_PROVIDER_OK) {
+        /* needed.entry_count entries; needed.text_bytes bytes including NULs */
+    }
+
+After applying the application's own allocation limits, collect the same
+unchanged response with `libai_model_list_sink()`. Counting retains duplicate
+IDs and UTF-8 byte lengths; an empty response needs zero storage. This pass
+does not contact the provider or repeat a network operation.

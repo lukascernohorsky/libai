@@ -3,8 +3,30 @@
 #define LIBAI_MODEL_LIST_H
 #include "provider.h"
 #include <string.h>
+#include <stdint.h>
 
 #define LIBAI_HAVE_MODEL_LIST 1
+#define LIBAI_HAVE_MODEL_LIST_MEASURE 1
+
+typedef struct {
+    size_t entry_count,text_bytes;
+} libai_model_list_size;
+
+/* Zero-initialize before measuring an already received model list response.
+ * text_bytes includes one terminating NUL per ID, with duplicates retained.
+ * The result is usable only after the decoder succeeds. */
+static inline int libai_model_list_measure(ide_provider_event event,
+    ide_provider_text text,void *arg)
+{
+    libai_model_list_size *size=arg;
+    if (!size || event!=IDE_PROVIDER_MODEL || !text.data || !text.len ||
+        size->entry_count==SIZE_MAX || text.len==SIZE_MAX ||
+        text.len+1>SIZE_MAX-size->text_bytes) return -1;
+    ++size->entry_count;
+    size->text_bytes+=text.len+1;
+    return 0;
+}
+
 typedef struct {
     size_t offset,length;
 } libai_model_list_entry;
