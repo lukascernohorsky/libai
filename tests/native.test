@@ -2,7 +2,7 @@
 package require tcltest 2
 namespace import ::tcltest::test
 set root [file dirname [file dirname [file normalize [info script]]]]
-foreach name {context_budget context_boundaries context_estimate context_reclaim context_replace context_update token_usage token_usage_json token_usage_limits model_context context_policy provider_capabilities public_api} {
+foreach name {context_budget context_boundaries context_estimate context_reclaim context_replace context_update token_usage token_usage_json token_usage_partial token_usage_limits model_context context_policy provider_capabilities public_api} {
     test native-$name {Native C regression executable} -body {
         exec [file join $root build test_$name]
         set ok 1
