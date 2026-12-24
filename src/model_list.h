@@ -80,6 +80,26 @@ static inline int libai_model_list_get(const libai_model_list *list,
     *out=(ide_provider_text){list->text+entry.offset,entry.length};
     return 0;
 }
+#define LIBAI_HAVE_MODEL_LIST_COPY_ID 1
+/* Copy an ID into independent caller storage before refreshing the list.
+ * required includes the NUL terminator. Return 0 on success, 1 if storage
+ * is too small (including NULL with capacity 0), or -1 on invalid input.
+ * A short buffer is unchanged. The destination must be disjoint from the
+ * list's buffers. */
+static inline int libai_model_list_copy_id(const libai_model_list *list,
+    size_t index,char *storage,size_t capacity,size_t *required)
+{
+    if (!required) return -1;
+    *required=0;
+    ide_provider_text id;
+    if ((!storage && capacity) || libai_model_list_get(list,index,&id) ||
+        id.len==SIZE_MAX) return -1;
+    *required=id.len+1;
+    if (capacity<*required) return 1;
+    memcpy(storage,id.data,id.len);
+    storage[id.len]='\0';
+    return 0;
+}
 /* Select the first exact ID, not a prefix or case-folded match.
  * Returns 1 if found, 0 if absent, -1 for an invalid argument. */
 static inline int libai_model_list_find(const libai_model_list *list,
