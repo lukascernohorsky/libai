@@ -84,3 +84,5 @@ int main(void)
     assert(!ide_ndjson_finish(&n) && count==1);
     return 0;
 }
+
+/* Coordinated regression validation. */
