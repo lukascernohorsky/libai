@@ -112,3 +112,49 @@ runtime size does not change the last observed one; when the reported runtime
 actually changes, the old measurement is cleared. Begin a new session when
 switching models or conversations to avoid displaying stale usage.
 This is caller-owned state, checked without contacting a server.
+
+
+When editing or compacting conversation history locally,
+`libai_context_session_invalidate_usage()` clears the previous measurement
+without changing the last observed runtime window. Call
+`libai_context_session_observe_completion()` after a successful completion
+to record replacement usage and an optional newly observed runtime together.
+A zero runtime argument means the completion had no new runtime information;
+use the separate runtime observation function to explicitly clear it.
+
+
+A consumer with an existing llama.cpp/OpenAI-compatible model-list response
+can pass its JSON to `libai_llama_models_decode()` without making a request.
+It uses the same decoder as the live models operation and emits model IDs
+in response order, preserving their UTF-8 bytes and multiplicity. Copy
+callback text if keeping it beyond the callback. The corresponding Ollama
+entry point remains `ide_ollama_tags_decode()`.
+
+
+A consumer can collect either provider's model IDs using the caller-owned
+`libai_model_list` helper, without allocating per callback:
+
+    char storage[4096];
+    libai_model_list_entry entries[64];
+    libai_model_list list = libai_model_list_begin(storage, sizeof storage, entries, 64);
+    if (libai_llama_models_decode(json, json_len, libai_model_list_sink, &list) != IDE_PROVIDER_OK)
+        libai_model_list_reset(&list);
+
+The same sink works with `ide_ollama_tags_decode()` and the explicit models
+operation. Read entries with `libai_model_list_get()`, or restore a model
+selection with `libai_model_list_find()` using the exact ID returned earlier.
+The caller owns the buffers, and model views expire when they are reused.
+Discard a partial list after any unsuccessful operation.
+
+For a model-list response already in memory, a first offline decode can count
+the exact entry and text-buffer requirements without copying IDs:
+
+    libai_model_list_size needed = {0};
+    if (libai_llama_models_decode(json, json_len, libai_model_list_measure, &needed) == IDE_PROVIDER_OK) {
+        /* needed.entry_count entries; needed.text_bytes bytes including NULs */
+    }
+
+After applying the application's own allocation limits, collect the same
+unchanged response with `libai_model_list_sink()`. Counting retains duplicate
+IDs and UTF-8 byte lengths; an empty response needs zero storage. This pass
+does not contact the provider or repeat a network operation.

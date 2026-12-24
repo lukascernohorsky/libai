@@ -54,6 +54,35 @@ int main(void)
     CHECK(!libai_context_session_observe_usage(&s,(libai_token_usage){1024,0,LIBAI_USAGE_INPUT}));
     CHECK(!libai_context_session_report(&s,0,&r));
     CHECK(r.runtime_status==LIBAI_RUNTIME_REPORTED && r.used_percent==12 && r.input_remaining==7168);
+    /* Editing local history invalidates measured usage without erasing a
+     * known runtime or losing the caller's requested configuration. */
+    CHECK(!libai_context_session_request_runtime(&s,4096));
+    CHECK(!libai_context_session_invalidate_usage(&s));
+    CHECK(!libai_context_session_report(&s,0,&r));
+    CHECK(r.runtime_status==LIBAI_RUNTIME_DIFFERENT && r.effective_capacity==8192 &&
+        !r.utilization_known && !s.usage.known);
+    CHECK(!libai_context_session_plan(&s,0,100,&p));
+    CHECK(p.status==LIBAI_CONTEXT_APPEND_UNKNOWN && p.input_budget==8192);
+    /* A completion may include usage without a new runtime measurement. */
+    CHECK(!libai_context_session_observe_completion(&s,0,
+        (libai_token_usage){2048,17,LIBAI_USAGE_INPUT|LIBAI_USAGE_OUTPUT}));
+    CHECK(!libai_context_session_report(&s,0,&r));
+    CHECK(r.runtime_status==LIBAI_RUNTIME_DIFFERENT && r.effective_capacity==8192 &&
+        r.utilization_known && r.used_percent==25 && s.usage.output==17);
+    /* If both runtime and usage arrive together, the new measurement must
+     * survive invalidation of the older window's measurement. */
+    CHECK(!libai_context_session_observe_completion(&s,4096,
+        (libai_token_usage){1024,0,LIBAI_USAGE_INPUT}));
+    CHECK(!libai_context_session_report(&s,0,&r));
+    CHECK(r.runtime_status==LIBAI_RUNTIME_MATCHED && r.effective_capacity==4096 &&
+        r.utilization_known && r.used_percent==25 && r.input_remaining==3072);
+    CHECK(!libai_context_session_observe_completion(&s,0,
+        (libai_token_usage){0,0,LIBAI_USAGE_INPUT}));
+    CHECK(!libai_context_session_report(&s,0,&r));
+    CHECK(r.runtime_status==LIBAI_RUNTIME_MATCHED && r.utilization_known &&
+        !r.used_percent && r.input_remaining==4096);
+    CHECK(libai_context_session_invalidate_usage(NULL)==-1);
+    CHECK(libai_context_session_observe_completion(NULL,0,(libai_token_usage){0})==-1);
     CHECK(libai_context_session_request_runtime(NULL,1)==-1);
     CHECK(libai_context_session_observe_runtime(NULL,1)==-1);
     CHECK(libai_context_session_observe_usage(NULL,(libai_token_usage){0})==-1);

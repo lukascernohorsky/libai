@@ -8,11 +8,20 @@
 #endif
 #if !defined(LIBAI_HAVE_CONTEXT_USED_PERCENT) || !defined(LIBAI_HAVE_CONTEXT_REPORT) || \
     !defined(LIBAI_HAVE_CONTEXT_APPEND_PLAN) || !defined(LIBAI_HAVE_CONTEXT_SESSION) || \
-    !defined(LIBAI_HAVE_OLLAMA_GENERATION_OPTIONS) || !defined(LIBAI_HAVE_LLAMA_GENERATION_OPTIONS)
+    !defined(LIBAI_HAVE_CONTEXT_SESSION_COMPLETION) || \
+    !defined(LIBAI_HAVE_OLLAMA_GENERATION_OPTIONS) || !defined(LIBAI_HAVE_LLAMA_GENERATION_OPTIONS) || \
+    !defined(LIBAI_HAVE_LLAMA_MODELS_DECODE) || !defined(LIBAI_HAVE_MODEL_LIST)
 #error Missing public API feature declarations
 #endif
 #include <string.h>
 
+static int model_sink(ide_provider_event event,ide_provider_text text,void *arg)
+{
+    size_t *count=arg;
+    if (event!=IDE_PROVIDER_MODEL || text.len!=5 || memcmp(text.data,"local",5)) return -1;
+    ++*count;
+    return 0;
+}
 int main(void)
 {
     ide_provider_request req = {0};
@@ -40,12 +49,16 @@ int main(void)
     libai_context_session session=libai_context_session_begin(393216,32768);
     libai_context_report report;
     libai_context_append_plan plan;
-    if (libai_context_session_observe_runtime(&session,32768) ||
-        libai_context_session_observe_usage(&session,(libai_token_usage){14336,0,LIBAI_USAGE_INPUT}) ||
+    if (libai_context_session_observe_completion(&session,32768,
+            (libai_token_usage){14336,0,LIBAI_USAGE_INPUT}) ||
         libai_context_session_report(&session,4096,&report) ||
         !report.utilization_known || report.used_percent!=50 ||
         libai_context_session_plan(&session,4096,16000,&plan) ||
         plan.status!=LIBAI_CONTEXT_APPEND_RECLAIM || plan.reclaim_tokens!=1664)
+        return 2;
+    if (libai_context_session_invalidate_usage(&session) ||
+        libai_context_session_report(&session,4096,&report) ||
+        report.utilization_known || report.effective_capacity!=32768)
         return 2;
     libai_ollama_generation_config ollama={{NULL,5000,NULL},{32768,4096}};
     libai_llama_generation_config llama={{NULL,5000,NULL},{4096}};
@@ -67,5 +80,21 @@ int main(void)
     if (libai_llama_request_options(name,&message,1,0,llama.generation,json,sizeof json,&len) ||
         len!=strlen(json) || !strstr(json,"\"max_tokens\":4096"))
         return 5;
+    const char models[]="{\"data\":[{\"id\":\"local\"}]}";
+    size_t count=0;
+    if (libai_llama_models_decode(models,sizeof models-1,model_sink,&count) || count!=1)
+        return 6;
+    libai_model_list_size needed={0};
+    if (libai_llama_models_decode(models,sizeof models-1,libai_model_list_measure,&needed) ||
+        needed.entry_count!=1 || needed.text_bytes!=6)
+        return 7;
+    char model_storage[16];
+    libai_model_list_entry model_entries[1];
+    libai_model_list model_list=libai_model_list_begin(model_storage,sizeof model_storage,model_entries,1);
+    ide_provider_text model_id;
+    if (libai_llama_models_decode(models,sizeof models-1,libai_model_list_sink,&model_list) ||
+        model_list.count!=1 || libai_model_list_get(&model_list,0,&model_id) ||
+        model_id.len!=5 || strcmp(model_id.data,"local"))
+        return 7;
     return ide_provider_result_message(IDE_PROVIDER_OK) == NULL;
 }

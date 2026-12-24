@@ -24,6 +24,15 @@ static inline int libai_context_session_request_runtime(libai_context_session *s
     s->metadata.requested_runtime_limit=requested_runtime_limit;
     return 0;
 }
+/* A local history edit or compaction invalidates the last measurement,
+ * but not the observed runtime window or the requested configuration. */
+#define LIBAI_HAVE_CONTEXT_SESSION_COMPLETION 1
+static inline int libai_context_session_invalidate_usage(libai_context_session *s)
+{
+    if (!s) return -1;
+    s->usage=(libai_token_usage){0,0,0};
+    return 0;
+}
 /* A changed or no-longer-known runtime invalidates old usage. Repeated
  * observation of the same active window preserves the input measurement. */
 static inline int libai_context_session_observe_runtime(libai_context_session *s,
@@ -32,7 +41,7 @@ static inline int libai_context_session_observe_runtime(libai_context_session *s
     if (!s) return -1;
     if (s->metadata.reported_runtime_limit!=reported_runtime_limit) {
         s->metadata.reported_runtime_limit=reported_runtime_limit;
-        s->usage=(libai_token_usage){0,0,0};
+        libai_context_session_invalidate_usage(s);
     }
     return 0;
 }
@@ -46,6 +55,22 @@ static inline int libai_context_session_observe_usage(libai_context_session *s,
     if (!(usage.known & LIBAI_USAGE_INPUT)) usage.input=0;
     if (!(usage.known & LIBAI_USAGE_OUTPUT)) usage.output=0;
     s->usage=usage;
+    return 0;
+}
+/* Record a successful completion's replacement usage together with an
+ * optional runtime observation. Zero here means no new runtime information,
+ * not a reset of the last observed window. A positive reported change first
+ * invalidates older measurements, then records this completion's counts.
+ * Use observe_runtime(s,0) separately to explicitly invalidate the window. */
+static inline int libai_context_session_observe_completion(libai_context_session *s,
+    size_t reported_runtime_limit,libai_token_usage usage)
+{
+    if (!s) return -1;
+    libai_context_session next=*s;
+    if (reported_runtime_limit)
+        libai_context_session_observe_runtime(&next,reported_runtime_limit);
+    libai_context_session_observe_usage(&next,usage);
+    *s=next;
     return 0;
 }
 static inline int libai_context_session_report(const libai_context_session *s,
