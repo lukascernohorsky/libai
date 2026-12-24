@@ -27,5 +27,20 @@ int main(void)
     assert(!libai_context_update(&b,SIZE_MAX,SIZE_MAX-1,1));
     assert(!libai_context_remaining(b,&left) && left==0);
     assert(libai_context_update(NULL,1,0,0)==-1);
+    /* Provider-reported usage and changed runtime limits are one update.
+     * Invalid combinations must leave every prior field intact. */
+    for (size_t cap=0;cap<=16;cap++)
+        for (size_t used=0;used<=17;used++)
+            for (size_t reserved=0;reserved<=17;reserved++) {
+                b=(libai_context_budget){32,12,4};
+                int valid=cap!=0 && reserved<=cap && used<=cap-reserved;
+                int rc=libai_context_update(&b,cap,used,reserved);
+                assert(rc==(valid?0:-1));
+                assert(b.capacity==(valid?cap:32));
+                assert(b.used==(valid?used:12));
+                assert(b.reserved==(valid?reserved:4));
+                assert(libai_context_remaining(b,&left)==0);
+                assert(left==(valid?cap-used-reserved:16));
+            }
     return 0;
 }
