@@ -70,10 +70,11 @@ install: all
 	cp src/*.h "$(DESTDIR)$(PREFIX)/include/libai"/
 
 # A staged consumer must not get its headers or archive from the source tree.
+# Do not pass DESTDIR here: BSD make treats it as a compiler sysroot.
 check-installed:
-	test -n "$(DESTDIR)"
+	test -n "$(INSTALLED_PREFIX)"
 	mkdir -p build
-	$(CC) $(CPPFLAGS) $(CFLAGS) -std=c17 -DLIBAI_TEST_INSTALLED_HEADERS -I"$(DESTDIR)$(PREFIX)/include" tests/public_api.c "$(DESTDIR)$(PREFIX)/lib/libai.a" $(LDFLAGS) `$(PKG_CONFIG) --libs libcurl` -o build/test_installed_public_api
+	$(CC) $(CPPFLAGS) $(CFLAGS) -std=c17 -DLIBAI_TEST_INSTALLED_HEADERS -I"$(INSTALLED_PREFIX)/include" tests/public_api.c "$(INSTALLED_PREFIX)/lib/libai.a" $(LDFLAGS) `$(PKG_CONFIG) --libs libcurl` -o build/test_installed_public_api
 	./build/test_installed_public_api
 
 clean:

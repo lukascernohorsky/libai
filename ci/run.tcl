@@ -25,5 +25,5 @@ if {$stage ne {}} {
         include/libai/context_policy.h include/libai/context_session.h} {
         if {![file isfile [file join $stage usr local $path]]} {error "Missing installed artifact: $path"}
     }
-    run $make check-installed DESTDIR=$stage PREFIX=/usr/local
+    run $make check-installed INSTALLED_PREFIX=[file join $stage usr local]
 }

@@ -21,10 +21,12 @@ in a new directory and compile a consumer against the installed headers
 and archive:
 
     make install DESTDIR="$PWD/stage" PREFIX=/usr/local
-    make check-installed DESTDIR="$PWD/stage" PREFIX=/usr/local
+    make check-installed INSTALLED_PREFIX="$PWD/stage/usr/local"
 
 The installed consumer check includes the recent generation and
-context-session APIs and makes no provider requests.
+context-session APIs and makes no provider requests. Use
+`INSTALLED_PREFIX` for the consumer so BSD make does not interpret
+`DESTDIR` as a compiler sysroot.
 
 Link build/libai.a followed by pkg-config --libs libcurl. Include src during
 development or PREFIX/include/libai after installation. Initialize HTTP once
