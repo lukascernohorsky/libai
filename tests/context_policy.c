@@ -35,5 +35,30 @@ int main(void) {
                     assert(libai_context_warn(c,threshold,reserve,percent)==1);
                 }
             }
+    unsigned used_percent=99;
+    c=(libai_model_context){393216,32768};
+    assert(!libai_context_used_percent(c,14336,4096,&used_percent) && used_percent==50);
+    assert(!libai_context_used_percent(c,28671,4096,&used_percent) && used_percent==99);
+    assert(!libai_context_used_percent(c,28672,4096,&used_percent) && used_percent==100);
+    assert(!libai_context_used_percent(c,32768,4096,&used_percent) && used_percent==100);
+    assert(libai_context_used_percent((libai_model_context){32768,0},0,0,&used_percent)==-1 && !used_percent);
+    assert(libai_context_used_percent(c,0,32768,&used_percent)==-1 && !used_percent);
+    assert(libai_context_used_percent(c,0,4096,NULL)==-1);
+    /* Reference percentages use small budgets so direct multiplication is
+     * independent of the threshold-based implementation. */
+    for (size_t cap=1;cap<=64;++cap)
+        for (size_t reserve=0;reserve<cap;++reserve)
+            for (size_t used=0;used<=cap+1;++used) {
+                size_t budget=cap-reserve;
+                unsigned expected=used>=budget?100:(unsigned)(used*100/budget);
+                c=(libai_model_context){0,cap};
+                assert(!libai_context_used_percent(c,used,reserve,&used_percent));
+                assert(used_percent==expected);
+            }
+    c=(libai_model_context){0,SIZE_MAX};
+    assert(!libai_context_used_percent(c,(SIZE_MAX-1)/2,1,&used_percent) && used_percent==50);
+    assert(!libai_context_used_percent(c,(SIZE_MAX-1)/2-1,1,&used_percent) && used_percent==49);
+    assert(!libai_context_used_percent(c,SIZE_MAX-2,1,&used_percent) && used_percent==99);
+    assert(!libai_context_used_percent(c,SIZE_MAX-1,1,&used_percent) && used_percent==100);
     return 0;
 }

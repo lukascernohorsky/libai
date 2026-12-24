@@ -36,3 +36,10 @@ Link `libai.a` and libcurl (use `pkg-config --libs libcurl`). The
 stable binary ABI. Initialize HTTP before provider requests and clean up
 after all requests finish. Request and event buffers are borrowed for the
 call duration. Existing `ide_` symbols remain supported.
+
+For a context-usage indicator, pass the model and active runtime limits,
+accounted input tokens and reserved output tokens to
+`libai_context_used_percent()`. It reports the integer percentage of the
+effective input budget, with 100 indicating full or over budget. An unknown
+runtime capacity or zero input budget produces an error, not a misleading
+percentage.
