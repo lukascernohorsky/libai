@@ -27,7 +27,7 @@ int main(int argc,char **argv)
     ide_ollama_config cfg={NULL,5000,url};
     ide_provider p=ide_ollama_provider(&cfg);
     ide_provider_message msg={IDE_PROVIDER_USER,{"hi",2}};
-    ide_provider_request req={IDE_PROVIDER_STREAM,{"abc",3},&msg,1};
+    ide_provider_request req={.operation=IDE_PROVIDER_STREAM,.model={"abc",3},.messages=&msg,.count=1};
     ide_provider_error err={0};
     req.error=&err;
     const ide_provider_result expected[]={IDE_PROVIDER_OK,IDE_PROVIDER_PROTOCOL,
@@ -37,7 +37,7 @@ int main(int argc,char **argv)
     for(size_t i=0;i<sizeof cases/sizeof cases[0];++i) {
         int n=snprintf(url,sizeof url,"%s/stream-%s",argv[1],cases[i]);
         CHECK(n>0 && (size_t)n<sizeof url);
-        state s={0,0,i==6};
+        state s={.reject=i==6};
         CHECK(ide_provider_execute(&p,&req,sink,&s)==expected[i]);
         CHECK(err.code==expected[i] && err.http_status==(i==5?500:0));
         CHECK(s.done==(i==0));
