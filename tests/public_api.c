@@ -101,5 +101,10 @@ int main(void)
         selected.kind!=LIBAI_MODEL_SELECTION_EXACT || selected.index!=0 ||
         strcmp(selected.id.data,"local"))
         return 8;
+    char saved_id[6];
+    size_t saved_bytes=0;
+    if (libai_model_list_copy_id(&model_list,selected.index,saved_id,sizeof saved_id,&saved_bytes) ||
+        saved_bytes!=6 || strcmp(saved_id,"local"))
+        return 9;
     return ide_provider_result_message(IDE_PROVIDER_OK) == NULL;
 }

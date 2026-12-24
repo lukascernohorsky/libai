@@ -168,3 +168,10 @@ from a restored exact match, and an empty list never selects a model. Keep the
 prior ID in independent storage before refreshing the list; the selected ID
 is a borrowed view of the new list and expires when that list is refreshed.
 This helper only chooses an interface selection: it does not send requests.
+
+Use `libai_model_list_copy_id()` before refreshing a list to save the previous
+selection in caller-owned storage independent of the list. A size query
+(`NULL` storage with capacity zero) returns 1 and the required byte count
+including NUL; an insufficient buffer also returns 1 without modifying it.
+After a successful copy, the saved ID can restore the exact selection even if
+the provider advertises the same model at a different index.
