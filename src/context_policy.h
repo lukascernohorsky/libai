@@ -13,6 +13,7 @@ static inline int libai_context_warn(libai_model_context c,size_t used,size_t re
     size_t threshold=(budget/100)*percent+((budget%100)*percent+99)/100;
     return used>=threshold;
 }
+#define LIBAI_HAVE_CONTEXT_USED_PERCENT 1
 /* Floor percentage of the effective input budget used, clamped to 100.
  * Output reserve is excluded. Unknown capacity or no input budget returns -1.
  * Percent thresholds avoid multiplying large token counts by 100. */

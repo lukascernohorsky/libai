@@ -37,6 +37,13 @@ stable binary ABI. Initialize HTTP before provider requests and clean up
 after all requests finish. Request and event buffers are borrowed for the
 call duration. Existing `ide_` symbols remain supported.
 
+Use `libai_ollama_config_capabilities()` and
+`libai_llama_config_capabilities()` to determine which operations have
+nonempty configured endpoints and a positive timeout without making a
+request. The returned flags describe local configuration only, not remote
+server availability or model support. `libai_provider_capabilities()`
+continues to describe methods supported by an adapter.
+
 For a context-usage indicator, pass the model and active runtime limits,
 accounted input tokens and reserved output tokens to
 `libai_context_used_percent()`. It reports the integer percentage of the

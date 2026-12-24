@@ -78,7 +78,7 @@ static ide_provider_result models(void *ctx,const ide_provider_request *q,
     ide_provider_sink sink,void *arg)
 {
     const ide_llama_config *cfg=ctx;
-    if(!cfg || !cfg->models_url || cfg->timeout_ms<=0) return IDE_PROVIDER_INVALID;
+    if(!(libai_llama_config_capabilities(cfg) & LIBAI_CAP_MODELS)) return IDE_PROVIDER_INVALID;
     response r={malloc(IDE_JSON_MAX_BYTES),0};
     if(!r.data) return IDE_PROVIDER_MEMORY;
     long status=0;
@@ -146,7 +146,7 @@ static ide_provider_result chat(void *ctx,const ide_provider_request *q,
     ide_provider_sink sink,void *arg)
 {
     const ide_llama_config *cfg=ctx;
-    if(!cfg || !cfg->chat_url || cfg->timeout_ms<=0) return IDE_PROVIDER_INVALID;
+    if(!(libai_llama_config_capabilities(cfg) & LIBAI_CAP_CHAT)) return IDE_PROVIDER_INVALID;
     int streaming=q->operation==IDE_PROVIDER_STREAM;
     ide_provider_result result=IDE_PROVIDER_MEMORY;
     ide_chat_message *messages=malloc(q->count*sizeof *messages);
