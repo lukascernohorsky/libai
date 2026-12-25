@@ -194,3 +194,17 @@ filter changes: it maps the actual selected advertised index back to the
 visible row, or reports that the selection is hidden by the filter. It
 does not change the selection; re-resolve the exact model ID after a
 refresh before mapping its new index.
+
+For tables rendering many rows, `libai_model_list_filter_indices()`
+builds a caller-owned array of the original advertised indices in one
+counting pass and one filling pass. A NULL array with zero capacity
+queries the required number of entries; insufficient capacity leaves the
+array unchanged. Rebuild the map when the query or model list changes.
+This avoids repeated scans of the filtered list when rendering all rows.
+
+For a small picker with optional alphabetical presentation,
+`libai_model_list_sorted_indices()` builds the same map ordered by exact
+ID bytes, shorter prefixes first and duplicates in original order.
+It is locale-independent, preserves the underlying list, and uses no
+extra storage beyond the map. Use the map itself for selection and rebuild
+it when the list or filter changes.

@@ -116,5 +116,11 @@ int main(void)
     size_t row=SIZE_MAX;
     if (libai_model_list_filter_index(&model_list,(ide_provider_text){"oca",3},0,&row)!=1 || row!=0)
         return 12;
+    size_t mapping[1],mapping_count=0;
+    if (libai_model_list_filter_indices(&model_list,(ide_provider_text){"oca",3},mapping,1,&mapping_count) ||
+        mapping_count!=1 || mapping[0]!=0)
+        return 13;
+    if (libai_model_list_sorted_indices(&model_list,(ide_provider_text){0},mapping,1,&mapping_count) ||
+        mapping_count!=1 || mapping[0]!=0) return 14;
     return ide_provider_result_message(IDE_PROVIDER_OK) == NULL;
 }

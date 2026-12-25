@@ -204,6 +204,61 @@ static inline int libai_model_list_filter_index(const libai_model_list *list,
     return result;
 }
 
+#define LIBAI_HAVE_MODEL_LIST_FILTER_INDICES 1
+/* Build a caller-owned visible-row map in provider order, with duplicate
+ * IDs retained as separate original indices. required counts entries.
+ * Return 0 on success, 1 for insufficient capacity (indices unchanged),
+ * or -1 on invalid input. NULL indices with zero capacity is a size
+ * query; an empty result needs no storage. The buffers must be disjoint
+ * and the list/query must stay unchanged throughout this operation. */
+static inline int libai_model_list_filter_indices(const libai_model_list *list,
+    ide_provider_text query,size_t *indices,size_t capacity,size_t *required)
+{
+    if (!required) return -1;
+    *required=0;
+    if ((!indices && capacity) ||
+        libai_model_list_filter_count(list,query,required)) return -1;
+    if (capacity<*required) return 1;
+    if (!*required) return 0;
+    size_t start=0,match,count=0;
+    int result;
+    while ((result=libai_model_list_search(list,query,start,&match))==1) {
+        indices[count++]=match;
+        start=match+1;
+    }
+    return result;
+}
+
+#define LIBAI_HAVE_MODEL_LIST_SORTED_INDICES 1
+/* Build a filtered map sorted by exact ID bytes in ascending order, with
+ * shorter prefixes first and duplicate IDs in provider order. For typical
+ * small picker lists, an in-place stable insertion sort avoids any additional
+ * buffers. The list itself is never reordered. Same return/capacity semantics
+ * as filter_indices; do not use the provider-order filter_index/filter_row
+ * for this map. */
+static inline int libai_model_list_sorted_indices(const libai_model_list *list,
+    ide_provider_text query,size_t *indices,size_t capacity,size_t *required)
+{
+    int result=libai_model_list_filter_indices(list,query,indices,capacity,required);
+    if (result) return result;
+    for (size_t i=1;i<*required;++i) {
+        size_t index=indices[i],j=i;
+        ide_provider_text id;
+        if (libai_model_list_get(list,index,&id)) return -1;
+        while (j) {
+            ide_provider_text previous;
+            if (libai_model_list_get(list,indices[j-1],&previous)) return -1;
+            size_t prefix=previous.len<id.len?previous.len:id.len;
+            int order=memcmp(previous.data,id.data,prefix);
+            if (order<0 || (!order && previous.len<=id.len)) break;
+            indices[j]=indices[j-1];
+            --j;
+        }
+        indices[j]=index;
+    }
+    return 0;
+}
+
 #define LIBAI_HAVE_MODEL_LIST_SELECTION 1
 typedef enum {
     LIBAI_MODEL_SELECTION_NONE,
