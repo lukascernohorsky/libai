@@ -14,7 +14,8 @@ $(BUILD_DIR)/libai.pc: libai.pc.in src/version.h tools/api-version.awk Makefile
 	mkdir -p "$(BUILD_DIR)"
 	@set -e; version=$$(awk -f tools/api-version.awk src/version.h) || { \
 	  echo "Invalid libai API version definitions" >&2; exit 1; }; \
-	  sed "s/@LIBAI_VERSION@/$$version/" libai.pc.in > "$@.tmp"; \
+	  sed -e "s/@LIBAI_VERSION@/$$version/" -e 's|@LIBAI_PC_PREFIX_REL@|../..|' \
+	    -e 's|@LIBAI_INSTALL_LIBDIR@|lib|' -e 's|@LIBAI_INSTALL_INCLUDEDIR@|include|' libai.pc.in > "$@.tmp"; \
 	  mv "$@.tmp" "$@"
 
 $(BUILD_DIR)/libai.a: $(OBJECTS)
@@ -113,7 +114,7 @@ check-pkgconfig:
 	  test "$$(cd "$$libdir" && pwd -P)" = "$$(cd "$$pcdir/.." && pwd -P)"; \
 	  test "$$(cd "$$includedir" && pwd -P)" = "$$(cd "$$pcdir/../../include" && pwd -P)"; \
 	  version=$$($(PKG_CONFIG) --modversion libai); test -n "$$version"; \
-	  $(CC) $(CPPFLAGS) $(CFLAGS) -std=c17 -DLIBAI_TEST_INSTALLED_HEADERS "-DLIBAI_TEST_PKGCONFIG_VERSION=\"$$version\"" `$(PKG_CONFIG) --cflags libai` tests/public_api.c $(LDFLAGS) `$(PKG_CONFIG) --libs libai` -UNDEBUG -o "$(BUILD_DIR)/test_pkgconfig_public_api"; \
+	  $(CC) $(CPPFLAGS) $(CFLAGS) -std=c17 -DLIBAI_TEST_INSTALLED_HEADERS "-DLIBAI_TEST_PACKAGE_VERSION=\"$$version\"" `$(PKG_CONFIG) --cflags libai` tests/public_api.c $(LDFLAGS) `$(PKG_CONFIG) --libs libai` -UNDEBUG -o "$(BUILD_DIR)/test_pkgconfig_public_api"; \
 	  "$(BUILD_DIR)/test_pkgconfig_public_api"; \
 	  echo "PASS pkg-config installed public consumer"
 

@@ -21,6 +21,7 @@ proc run {args} {
     }
 }
 set env(LIBAI_BUILD_DIR) $builddir
+unset -nocomplain env(LIBAI_TEST_CMAKE)
 run $make BUILD_DIR=$builddir check
 run [info nameofexecutable] tests/native.test
 if {$stage ne {}} {

@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: Apache-2.0
+@PACKAGE_INIT@
+include(CMakeFindDependencyMacro)
+find_dependency(CURL 7.62)
+include("${CMAKE_CURRENT_LIST_DIR}/libaiTargets.cmake")
+set(libai_VERSION "@LIBAI_VERSION@")
+check_required_components(libai)

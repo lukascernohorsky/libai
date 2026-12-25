@@ -8,46 +8,53 @@ set builddir [file join $root build]
 if {[info exists env(LIBAI_BUILD_DIR)]} {
     set builddir [file normalize [file join $root $env(LIBAI_BUILD_DIR)]]
 }
+proc native_test_binary {name} {
+    set path [file join $::builddir test_$name]
+    if {![file isfile $path] && [file isfile "$path.exe"]} {
+        append path .exe
+    }
+    return $path
+}
 foreach name {assertions_enabled context_budget context_boundaries context_estimate context_reclaim context_replace context_update context_report context_append_plan context_session token_usage token_usage_json token_usage_partial token_usage_limits sse_multilingual ollama_tags_order llama_models_order model_list model_context context_policy provider_capabilities public_api} {
     test native-$name {Native C regression executable} -body {
-        exec [file join $builddir test_$name]
+        exec [native_test_binary $name]
         set ok 1
     } -result 1
 }
 test native-chat-request-multiturn {Preserve ordinary multilingual conversation turns} -body {
-    exec [file join $builddir test_chat_request_multiturn]
+    exec [native_test_binary chat_request_multiturn]
     set ok 1
 } -result 1
 test native-provider-result-lifecycle {Repeated calls reset result and measured usage} -body {
-    exec [file join $builddir test_provider_result_lifecycle]
+    exec [native_test_binary provider_result_lifecycle]
     set ok 1
 } -result 1
 test native-provider-dispatch-matrix {Only the selected supported adapter callback executes} -body {
-    exec [file join $builddir test_provider_dispatch_matrix]
+    exec [native_test_binary provider_dispatch_matrix]
     set ok 1
 } -result 1
 test native-provider-adapter-config {Actual adapters preserve borrowed configuration and reject absent endpoints} -body {
-    exec [file join $builddir test_provider_adapter_config]
+    exec [native_test_binary provider_adapter_config]
     set ok 1
 } -result 1
 test native-model-list-refresh {Replace a displayed model list only after a completed local decode} -body {
-    exec [file join $builddir test_model_list_refresh]
+    exec [native_test_binary model_list_refresh]
     set ok 1
 } -result 1
 test native-token-usage-summary {Aggregate successful completion counts without treating missing measurements as zeros} -body {
-    exec [file join $builddir test_token_usage_summary]
+    exec [native_test_binary token_usage_summary]
     set ok 1
 } -result 1
 test native-context-calibration {Use comparable measured input samples to calibrate prospective token estimates} -body {
-    exec [file join $builddir test_context_calibration]
+    exec [native_test_binary context_calibration]
     set ok 1
 } -result 1
 test native-context-prompt-size {Count text bytes and messages by role without counting JSON encoding} -body {
-    exec [file join $builddir test_context_prompt_size]
+    exec [native_test_binary context_prompt_size]
     set ok 1
 } -result 1
 test native-token-usage-summary-merge {Combine separate completion periods preserving independent measurement coverage} -body {
-    exec [file join $builddir test_token_usage_summary_merge]
+    exec [native_test_binary token_usage_summary_merge]
     set ok 1
 } -result 1
 test native-freebsd-release-policy {Minimum FreeBSD userland release with numeric comparison and patch levels} -body {
@@ -80,16 +87,38 @@ test native-freebsd-kernel-userland-policy {Both the running kernel and userland
     }
     set actual
 } -result {1 1 1 1 0 0 0 0 0 0}
+proc extract_test_api_version {definitions} {
+    if {![info exists ::env(LIBAI_TEST_CMAKE)]} {
+        return [exec awk -f [file join $::root tools api-version.awk] << $definitions]
+    }
+    set channel [file tempfile header]
+    set output "$header.version"
+    try {
+        puts -nonewline $channel $definitions
+        close $channel
+        set channel {}
+        exec $::env(LIBAI_TEST_CMAKE) "-DLIBAI_VERSION_HEADER=$header" \
+            "-DLIBAI_VERSION_OUTPUT=$output" -P [file join $::root cmake PrintApiVersion.cmake]
+        set result_channel [open $output r]
+        try {
+            return [string trim [read $result_channel]]
+        } finally {
+            close $result_channel
+        }
+    } finally {
+        if {$channel ne {}} {catch {close $channel}}
+        file delete $header $output
+    }
+}
 test native-api-version-metadata {Generate metadata version from literal public definitions, not a fixed version} -body {
-    set extractor [file join $root tools api-version.awk]
     set definitions {#define LIBAI_API_VERSION_MAJOR 2
 #define LIBAI_API_VERSION_MINOR 12
 #define LIBAI_API_VERSION_PATCH 3}
-    set version [exec awk -f $extractor << $definitions]
+    set version [extract_test_api_version $definitions]
     set incorrect [string map {PATCH\ 3 PATCH\ unknown} $definitions]
-    set rejected [catch {exec awk -f $extractor << $incorrect}]
+    set rejected [catch {extract_test_api_version $incorrect}]
     set duplicate "$definitions\n#define LIBAI_API_VERSION_PATCH 4"
-    set rejected_duplicate [catch {exec awk -f $extractor << $duplicate}]
+    set rejected_duplicate [catch {extract_test_api_version $duplicate}]
     list $version $rejected $rejected_duplicate
 } -result {2.12.3 1 1}
 test native-qualification-rejects-skips {An invocation selecting no qualification cases must exit nonzero} -body {
