@@ -183,3 +183,8 @@ exhausted or -1 for invalid arguments. Continue from the matching index
 plus one to retain server order and duplicate rows. UTF-8 bytes are matched
 verbatim; locale-aware folding or display labels belong to the interface.
 No selection is changed and no provider request is made.
+For a filtered table, `libai_model_list_filter_count()` counts visible rows,
+and `libai_model_list_filter_row()` maps a zero-based visible row back to
+the original advertised index. Both use the same search semantics, so
+duplicates remain separate and a UI can obtain the exact advertised model ID
+with `libai_model_list_get()` without maintaining a separate mapping.
