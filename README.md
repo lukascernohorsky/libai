@@ -208,3 +208,9 @@ ID bytes, shorter prefixes first and duplicates in original order.
 It is locale-independent, preserves the underlying list, and uses no
 extra storage beyond the map. Use the map itself for selection and rebuild
 it when the list or filter changes.
+
+Use `libai_model_list_mapped_row()` to restore the visible row of an exact
+advertised index in either the sorted or provider-order map without
+rerunning the filter. A hidden model is distinct from an invalid index,
+and duplicate IDs stay independently selectable by index. Rebuild the map
+and re-resolve the exact selected ID after refreshing the list.
