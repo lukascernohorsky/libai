@@ -45,6 +45,7 @@ set archive [read_bytes [file join $build libai.a]]
 exec $maker BUILD_DIR=$build install DESTDIR=$stage PREFIX=/opt/libai
 if {[read_bytes [file join $stage opt libai lib libai.a]] ne $archive ||
     [read_bytes [file join $build libai.a]] ne $archive} {error "Staging changed or substituted the archive"}
+if {[read_bytes [file join $stage opt libai share doc libai LICENSE]] ne [read_bytes [file join $root LICENSE]]} {error "Missing or changed staged license"}
 if {[run_phase post-stage-noop -O2 {} 0] ne $final} {error "Stage modified compilation outputs"}
 if {![catch {exec $maker BUILD_DIR=[file join $work absent] install DESTDIR=$stage PREFIX=/opt/absent 2>@1}]} {error "Staging accepted missing build"}
 set unrelated [file join $build keep.txt]
