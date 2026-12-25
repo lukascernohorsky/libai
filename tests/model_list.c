@@ -36,6 +36,29 @@ int main(void)
     CHECK(libai_model_list_search(&list,(ide_provider_text){"\xc4\x8d" "esk\xc3\xbd",7},0,&match)==1 && match==1);
     CHECK(libai_model_list_search(&list,(ide_provider_text){0},1,&match)==1 && match==1);
     CHECK(libai_model_list_search(&list,(ide_provider_text){"too-long-for-the-model-id",25},0,&match)==0);
+    size_t rows=9;
+    CHECK(!libai_model_list_filter_count(&list,(ide_provider_text){"latest",6},&rows) && rows==2);
+    CHECK(libai_model_list_filter_row(&list,(ide_provider_text){"latest",6},0,&match)==1 && match==0);
+    CHECK(libai_model_list_filter_row(&list,(ide_provider_text){"latest",6},1,&match)==1 && match==2);
+    CHECK(libai_model_list_filter_row(&list,(ide_provider_text){"latest",6},2,&match)==0 && match==SIZE_MAX);
+    CHECK(!libai_model_list_filter_count(&list,(ide_provider_text){0},&rows) && rows==3);
+    CHECK(libai_model_list_filter_row(&list,(ide_provider_text){0},1,&match)==1 && match==1);
+    CHECK(!libai_model_list_filter_count(&list,(ide_provider_text){"LATEST",6},&rows) && !rows);
+    CHECK(libai_model_list_filter_row(&list,(ide_provider_text){"LATEST",6},0,&match)==0 && match==SIZE_MAX);
+    CHECK(!libai_model_list_filter_count(&list,(ide_provider_text){"\xc4\x8d" "esk\xc3\xbd",7},&rows) && rows==1);
+    CHECK(libai_model_list_filter_row(&list,(ide_provider_text){"\xc4\x8d" "esk\xc3\xbd",7},0,&match)==1 && match==1);
+    CHECK(libai_model_list_filter_count(NULL,(ide_provider_text){0},&rows)==-1 && !rows);
+    CHECK(libai_model_list_filter_row(NULL,(ide_provider_text){0},0,&match)==-1 && match==SIZE_MAX);
+    size_t visible=9;
+    CHECK(libai_model_list_filter_index(&list,(ide_provider_text){"latest",6},0,&visible)==1 && visible==0);
+    CHECK(libai_model_list_filter_index(&list,(ide_provider_text){"latest",6},2,&visible)==1 && visible==1);
+    CHECK(libai_model_list_filter_row(&list,(ide_provider_text){"latest",6},visible,&match)==1 && match==2);
+    CHECK(libai_model_list_filter_index(&list,(ide_provider_text){"latest",6},1,&visible)==0 && visible==SIZE_MAX);
+    CHECK(libai_model_list_filter_index(&list,(ide_provider_text){0},1,&visible)==1 && visible==1);
+    CHECK(libai_model_list_filter_index(&list,(ide_provider_text){"LATEST",6},0,&visible)==0 && visible==SIZE_MAX);
+    CHECK(libai_model_list_filter_index(&list,(ide_provider_text){"\xc4\x8d" "esk\xc3\xbd",7},1,&visible)==1 && visible==0);
+    CHECK(libai_model_list_filter_index(&list,(ide_provider_text){0},3,&visible)==-1 && visible==SIZE_MAX);
+    CHECK(libai_model_list_filter_index(NULL,(ide_provider_text){0},0,&visible)==-1 && visible==SIZE_MAX);
     libai_model_selection selection;
     CHECK(!libai_model_list_select(&list,(ide_provider_text){names[1],strlen(names[1])},0,&selection));
     CHECK(selection.kind==LIBAI_MODEL_SELECTION_EXACT && selection.index==1 &&
@@ -101,6 +124,9 @@ int main(void)
     const char empty[]="{\"data\":[]}";
     CHECK(libai_llama_models_decode(empty,sizeof empty-1,libai_model_list_sink,&list)==IDE_PROVIDER_OK);
     CHECK(!list.count && !list.text_used);
+    CHECK(libai_model_list_filter_index(&list,(ide_provider_text){0},0,&visible)==-1 && visible==SIZE_MAX);
+    CHECK(!libai_model_list_filter_count(&list,(ide_provider_text){0},&rows) && !rows);
+    CHECK(libai_model_list_filter_row(&list,(ide_provider_text){0},0,&match)==0 && match==SIZE_MAX);
     CHECK(libai_model_list_search(&list,(ide_provider_text){0},0,&match)==0 && match==SIZE_MAX);
 
     CHECK(!libai_model_list_select(&list,(ide_provider_text){0},1,&selection));
