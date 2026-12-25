@@ -176,6 +176,27 @@ complete install tree to another writable prefix preserves both metadata
 formats. The plain make installation continues to use `lib` and `include`
 and supplies pkg-config metadata.
 
+The Native make CI runs the package comparison once in its existing GNU lane (no extra runner).
+For local qualification of the three equivalent package build systems,
+run the optional [package smoke entry point](ci/package-smoke.tcl):
+
+    CFLAGS="-O2 -Wall -Wextra -Wpedantic -Werror" tclsh ci/package-smoke.tcl ../libai-package-check
+
+It requires GNU make (`gmake`), BSD `bmake`, CMake/CTest, Tcl, pkg-config,
+POSIX nm/awk, a native C compiler and system libcurl development files.
+On FreeBSD the native release gate also applies. Choose a new writable
+work directory without whitespace and unset DESTDIR; prior build/install
+stages are not touched. The test compares defined global archive symbol
+names/types (including multiplicity), all installed header bytes and API
+version across GNU make, bmake, and CMake. It actually moves four packages
+(GNU make, bmake, and CMake direct and DESTDIR installs) before compiling
+and running independent installed-header/archive and pkg-config consumers.
+The CMake copies additionally run an exact-version CMake consumer using
+nested `lib/target` and custom `headers` directories. This is a package
+compatibility smoke test, not a byte-for-byte archive comparison or a
+substitute for the complete native C/Tcl suite. It is local and opt-in;
+no additional hosted CI runners are launched.
+
 Link the archive before `pkg-config --libs libcurl`. In a source checkout
 use `-Isrc` and include `"libai.h"`; for an installed prefix use
 `-I"$PREFIX/include"` with `<libai/libai.h>`. For example:
