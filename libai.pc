@@ -1,0 +1,10 @@
+prefix=${pcfiledir}/../..
+libdir=${prefix}/lib
+includedir=${prefix}/include
+
+Name: libai
+Description: Standalone text chat and model-list client library
+Version: 0.1.0
+Requires: libcurl
+Libs: -L${libdir} -lai
+Cflags: -I${includedir}

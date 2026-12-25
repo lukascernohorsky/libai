@@ -20,10 +20,11 @@ run $make check
 run [info nameofexecutable] tests/native.test
 if {$stage ne {}} {
     run $make install DESTDIR=$stage PREFIX=/usr/local
-    foreach path {lib/libai.a include/libai/libai.h include/libai/provider.h
+    foreach path {lib/libai.a lib/pkgconfig/libai.pc include/libai/libai.h include/libai/provider.h
         include/libai/http.h include/libai/ollama_tags.h include/libai/llama_provider.h
         include/libai/context_policy.h include/libai/context_session.h} {
         if {![file isfile [file join $stage usr local $path]]} {error "Missing installed artifact: $path"}
     }
     run $make check-installed INSTALLED_PREFIX=[file join $stage usr local]
+    run $make check-pkgconfig INSTALLED_PREFIX=[file join $stage usr local]
 }

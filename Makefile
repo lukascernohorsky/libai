@@ -65,8 +65,9 @@ check: all
 	done
 
 install: all
-	mkdir -p "$(DESTDIR)$(PREFIX)/lib" "$(DESTDIR)$(PREFIX)/include/libai"
+	mkdir -p "$(DESTDIR)$(PREFIX)/lib/pkgconfig" "$(DESTDIR)$(PREFIX)/include/libai"
 	cp build/libai.a "$(DESTDIR)$(PREFIX)/lib"/
+	cp libai.pc "$(DESTDIR)$(PREFIX)/lib/pkgconfig"/
 	cp src/*.h "$(DESTDIR)$(PREFIX)/include/libai"/
 
 # A staged consumer must not get its headers or archive from the source tree.
@@ -77,6 +78,25 @@ check-installed:
 	$(CC) $(CPPFLAGS) $(CFLAGS) -std=c17 -DLIBAI_TEST_INSTALLED_HEADERS -I"$(INSTALLED_PREFIX)/include" tests/public_api.c "$(INSTALLED_PREFIX)/lib/libai.a" $(LDFLAGS) `$(PKG_CONFIG) --libs libcurl` -o build/test_installed_public_api
 	./build/test_installed_public_api
 
+# Also verify standard pkg-config discovery without source include paths or
+# a manually specified archive. Select the staged package, not a system copy.
+check-pkgconfig:
+	test -n "$(INSTALLED_PREFIX)"
+	test -f "$(INSTALLED_PREFIX)/lib/pkgconfig/libai.pc"
+	mkdir -p build
+	@set -e; pcdir=$$(cd "$(INSTALLED_PREFIX)/lib/pkgconfig" && pwd -P); \
+	  export PKG_CONFIG_PATH="$$pcdir$${PKG_CONFIG_PATH:+:$$PKG_CONFIG_PATH}"; \
+	  selected=$$($(PKG_CONFIG) --variable=pcfiledir libai); \
+	  test "$$(cd "$$selected" && pwd -P)" = "$$pcdir"; \
+	  libdir=$$($(PKG_CONFIG) --variable=libdir libai); \
+	  includedir=$$($(PKG_CONFIG) --variable=includedir libai); \
+	  test "$$(cd "$$libdir" && pwd -P)" = "$$(cd "$$pcdir/.." && pwd -P)"; \
+	  test "$$(cd "$$includedir" && pwd -P)" = "$$(cd "$$pcdir/../../include" && pwd -P)"; \
+	  test "$$($(PKG_CONFIG) --modversion libai)" = "0.1.0"; \
+	  $(CC) $(CPPFLAGS) $(CFLAGS) -std=c17 -DLIBAI_TEST_INSTALLED_HEADERS `$(PKG_CONFIG) --cflags libai` tests/public_api.c $(LDFLAGS) `$(PKG_CONFIG) --libs libai` -o build/test_pkgconfig_public_api; \
+	  ./build/test_pkgconfig_public_api; \
+	  echo "PASS pkg-config installed public consumer"
+
 clean:
 	rm -rf build
-.PHONY: all check clean install check-installed
+.PHONY: all check clean install check-installed check-pkgconfig
