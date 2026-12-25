@@ -8,7 +8,7 @@ set builddir [file join $root build]
 if {[info exists env(LIBAI_BUILD_DIR)]} {
     set builddir [file normalize [file join $root $env(LIBAI_BUILD_DIR)]]
 }
-foreach name {context_budget context_boundaries context_estimate context_reclaim context_replace context_update context_report context_append_plan context_session token_usage token_usage_json token_usage_partial token_usage_limits sse_multilingual ollama_tags_order llama_models_order model_list model_context context_policy provider_capabilities public_api} {
+foreach name {assertions_enabled context_budget context_boundaries context_estimate context_reclaim context_replace context_update context_report context_append_plan context_session token_usage token_usage_json token_usage_partial token_usage_limits sse_multilingual ollama_tags_order llama_models_order model_list model_context context_policy provider_capabilities public_api} {
     test native-$name {Native C regression executable} -body {
         exec [file join $builddir test_$name]
         set ok 1
@@ -80,6 +80,22 @@ test native-freebsd-kernel-userland-policy {Both the running kernel and userland
     }
     set actual
 } -result {1 1 1 1 0 0 0 0 0 0}
+test native-qualification-rejects-skips {An invocation selecting no qualification cases must exit nonzero} -body {
+    set status [catch {
+        exec [info nameofexecutable] [file join $root tests native.test] -match __libai_no_such_qualification_case__ 2>@1
+    } result options]
+    if {!$status} {return 0}
+    set code [dict get $options -errorcode]
+    expr {[lindex $code 0] eq "CHILDSTATUS" && [lindex $code 2] == 1 &&
+        [string match "*Qualification requires every Tcl case*" $result]}
+} -result 1
+set count $::tcltest::numTests(Total)
+set passed $::tcltest::numTests(Passed)
+set skipped $::tcltest::numTests(Skipped)
 set failed $::tcltest::numTests(Failed)
 ::tcltest::cleanupTests
-exit [expr {$failed != 0}]
+set incomplete [expr {$count == 0 || $skipped != 0 || $passed != $count || $failed != 0}]
+if {$incomplete} {
+    puts stderr "Qualification requires every Tcl case to run and pass (total=$count passed=$passed skipped=$skipped failed=$failed)"
+}
+exit $incomplete
