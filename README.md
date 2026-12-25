@@ -217,6 +217,16 @@ No total is inferred for an unreported field. Starting an independent
 accounting period uses a new zeroed summary. These totals count all
 recorded requests and must not be used as the current context size.
 
+For a report covering several independently recorded sessions or time
+periods, use `libai_usage_summary_merge()` to combine their summaries.
+It preserves the measured-token sums and measurement coverage in each
+direction; a partially measured period cannot turn a sum into a complete
+total merely by merging. The source summary stays unchanged and an empty
+summary adds nothing. The caller must merge only non-overlapping periods
+since the library does not retain completion identifiers. A self-merge,
+inconsistent counts or an unrepresentable result returns -1 without
+changing the existing accounting.
+
 A consumer with an existing llama.cpp/OpenAI-compatible model-list response
 can pass its JSON to `libai_llama_models_decode()` without making a request.
 It uses the same decoder as the live models operation and emits model IDs

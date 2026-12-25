@@ -73,4 +73,35 @@ static inline int libai_usage_summary_complete(const libai_usage_summary *summar
     }
     return 0;
 }
+
+#define LIBAI_HAVE_USAGE_SUMMARY_MERGE 1
+/* Combine summaries of independent, non-overlapping accounting periods.
+ * The caller is responsible for avoiding duplicate completions; summaries
+ * do not track completion identities. Source remains unchanged, and an
+ * empty period is the identity. Partial measurements retain their original
+ * coverage. Return -1 without modifying either summary for inconsistent
+ * counts, self-merge or an unrepresentable result. */
+static inline int libai_usage_summary_merge(libai_usage_summary *destination,
+    const libai_usage_summary *source)
+{
+    if (!destination || !source || destination==source ||
+        destination->input_measured>destination->completions ||
+        destination->output_measured>destination->completions ||
+        source->input_measured>source->completions ||
+        source->output_measured>source->completions ||
+        (!destination->input_measured && destination->input_tokens) ||
+        (!destination->output_measured && destination->output_tokens) ||
+        (!source->input_measured && source->input_tokens) ||
+        (!source->output_measured && source->output_tokens) ||
+        source->completions>SIZE_MAX-destination->completions ||
+        source->input_tokens>SIZE_MAX-destination->input_tokens ||
+        source->output_tokens>SIZE_MAX-destination->output_tokens)
+        return -1;
+    destination->completions+=source->completions;
+    destination->input_measured+=source->input_measured;
+    destination->output_measured+=source->output_measured;
+    destination->input_tokens+=source->input_tokens;
+    destination->output_tokens+=source->output_tokens;
+    return 0;
+}
 #endif

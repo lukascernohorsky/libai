@@ -161,5 +161,12 @@ int main(void)
         prompt_size.system_bytes!=4 || prompt_size.user_bytes!=2 ||
         prompt_size.assistant_messages!=1 || prompt_size.assistant_bytes!=0)
         return 21;
+    libai_usage_summary separate={0};
+    if (libai_usage_summary_add(&separate,(libai_token_usage){10,3,3}) ||
+        libai_usage_summary_merge(&summary,&separate) ||
+        summary.completions!=3 || summary.input_tokens!=30 ||
+        summary.output_measured!=2 || summary.output_tokens!=7 ||
+        separate.completions!=1)
+        return 22;
     return ide_provider_result_message(IDE_PROVIDER_OK) == NULL;
 }
