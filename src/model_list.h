@@ -80,6 +80,26 @@ static inline int libai_model_list_get(const libai_model_list *list,
     *out=(ide_provider_text){list->text+entry.offset,entry.length};
     return 0;
 }
+#define LIBAI_HAVE_MODEL_LIST_COPY_ID 1
+/* Copy an ID into independent caller storage before refreshing the list.
+ * required includes the NUL terminator. Return 0 on success, 1 if storage
+ * is too small (including NULL with capacity 0), or -1 on invalid input.
+ * A short buffer is unchanged. The destination must be disjoint from the
+ * list's buffers. */
+static inline int libai_model_list_copy_id(const libai_model_list *list,
+    size_t index,char *storage,size_t capacity,size_t *required)
+{
+    if (!required) return -1;
+    *required=0;
+    ide_provider_text id;
+    if ((!storage && capacity) || libai_model_list_get(list,index,&id) ||
+        id.len==SIZE_MAX) return -1;
+    *required=id.len+1;
+    if (capacity<*required) return 1;
+    memcpy(storage,id.data,id.len);
+    storage[id.len]='\0';
+    return 0;
+}
 /* Select the first exact ID, not a prefix or case-folded match.
  * Returns 1 if found, 0 if absent, -1 for an invalid argument. */
 static inline int libai_model_list_find(const libai_model_list *list,
@@ -96,6 +116,65 @@ static inline int libai_model_list_find(const libai_model_list *list,
             return 1;
         }
     }
+    return 0;
+}
+
+#define LIBAI_HAVE_MODEL_LIST_SEARCH 1
+/* Scan advertised IDs from start inclusive, retaining response order and
+ * duplicates. Query is a case-sensitive byte substring (not locale-dependent);
+ * an empty query matches all IDs. Return 1 with matching index, 0 when
+ * exhausted, -1 for invalid input. No list mutation or provider call. */
+static inline int libai_model_list_search(const libai_model_list *list,
+    ide_provider_text query,size_t start,size_t *match)
+{
+    if (!match) return -1;
+    *match=SIZE_MAX;
+    if (!list || start>list->count || (!query.data && query.len)) return -1;
+    for (size_t i=start;i<list->count;++i) {
+        ide_provider_text candidate;
+        if (libai_model_list_get(list,i,&candidate)) return -1;
+        if (!query.len) { *match=i; return 1; }
+        if (query.len>candidate.len) continue;
+        for (size_t j=0;j<=candidate.len-query.len;++j) {
+            if (!memcmp(candidate.data+j,query.data,query.len)) {
+                *match=i;
+                return 1;
+            }
+        }
+    }
+    return 0;
+}
+
+#define LIBAI_HAVE_MODEL_LIST_SELECTION 1
+typedef enum {
+    LIBAI_MODEL_SELECTION_NONE,
+    LIBAI_MODEL_SELECTION_EXACT,
+    LIBAI_MODEL_SELECTION_FIRST
+} libai_model_selection_kind;
+typedef struct {
+    libai_model_selection_kind kind;
+    size_t index; /* SIZE_MAX when there is no selection */
+    ide_provider_text id; /* view of the current list */
+} libai_model_selection;
+
+/* Restore a prior exact ID in current list order, optionally selecting the
+ * first model if the ID is absent. A zero-length previous ID means no prior
+ * selection. The caller must keep prior ID bytes separate from list buffers
+ * when refreshing them. No provider request or automatic fallback occurs. */
+static inline int libai_model_list_select(const libai_model_list *list,
+    ide_provider_text previous,int select_first,libai_model_selection *out)
+{
+    if (!out) return -1;
+    *out=(libai_model_selection){LIBAI_MODEL_SELECTION_NONE,SIZE_MAX,{0}};
+    if (!list || (!previous.data && previous.len)) return -1;
+    size_t index=0;
+    int found=previous.len?libai_model_list_find(list,previous,&index):0;
+    if (found<0) return -1;
+    if (!found && !(select_first && list->count)) return 0;
+    ide_provider_text id;
+    if (libai_model_list_get(list,index,&id)) return -1;
+    *out=(libai_model_selection){found?LIBAI_MODEL_SELECTION_EXACT:
+        LIBAI_MODEL_SELECTION_FIRST,index,id};
     return 0;
 }
 #endif
