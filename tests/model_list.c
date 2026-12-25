@@ -59,6 +59,17 @@ int main(void)
     CHECK(libai_model_list_filter_index(&list,(ide_provider_text){"\xc4\x8d" "esk\xc3\xbd",7},1,&visible)==1 && visible==0);
     CHECK(libai_model_list_filter_index(&list,(ide_provider_text){0},3,&visible)==-1 && visible==SIZE_MAX);
     CHECK(libai_model_list_filter_index(NULL,(ide_provider_text){0},0,&visible)==-1 && visible==SIZE_MAX);
+    size_t mapped[4]={99,99,99,99},mapping_count=0;
+    CHECK(libai_model_list_filter_indices(&list,(ide_provider_text){"latest",6},NULL,0,&mapping_count)==1 && mapping_count==2);
+    CHECK(libai_model_list_filter_indices(&list,(ide_provider_text){"latest",6},mapped,1,&mapping_count)==1 && mapping_count==2);
+    CHECK(mapped[0]==99 && mapped[1]==99 && mapped[2]==99 && mapped[3]==99);
+    CHECK(!libai_model_list_filter_indices(&list,(ide_provider_text){"latest",6},mapped,2,&mapping_count) &&
+        mapping_count==2 && mapped[0]==0 && mapped[1]==2 && mapped[2]==99);
+    CHECK(!libai_model_list_filter_indices(&list,(ide_provider_text){0},mapped,4,&mapping_count) &&
+        mapping_count==3 && mapped[0]==0 && mapped[1]==1 && mapped[2]==2 && mapped[3]==99);
+    CHECK(!libai_model_list_filter_indices(&list,(ide_provider_text){"LATEST",6},NULL,0,&mapping_count) && !mapping_count);
+    CHECK(!libai_model_list_filter_indices(&list,(ide_provider_text){"\xc4\x8d" "esk\xc3\xbd",7},mapped,4,&mapping_count) &&
+        mapping_count==1 && mapped[0]==1);
     libai_model_selection selection;
     CHECK(!libai_model_list_select(&list,(ide_provider_text){names[1],strlen(names[1])},0,&selection));
     CHECK(selection.kind==LIBAI_MODEL_SELECTION_EXACT && selection.index==1 &&
@@ -124,6 +135,7 @@ int main(void)
     const char empty[]="{\"data\":[]}";
     CHECK(libai_llama_models_decode(empty,sizeof empty-1,libai_model_list_sink,&list)==IDE_PROVIDER_OK);
     CHECK(!list.count && !list.text_used);
+    CHECK(!libai_model_list_filter_indices(&list,(ide_provider_text){0},NULL,0,&mapping_count) && !mapping_count);
     CHECK(libai_model_list_filter_index(&list,(ide_provider_text){0},0,&visible)==-1 && visible==SIZE_MAX);
     CHECK(!libai_model_list_filter_count(&list,(ide_provider_text){0},&rows) && !rows);
     CHECK(libai_model_list_filter_row(&list,(ide_provider_text){0},0,&match)==0 && match==SIZE_MAX);
