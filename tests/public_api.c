@@ -145,5 +145,10 @@ int main(void)
         summary.completions!=2 || summary.output_measured!=1 || summary.output_tokens!=4 ||
         cumulative.known!=LIBAI_USAGE_INPUT || cumulative.input!=20)
         return 19;
+    libai_context_calibration calibration={0};
+    if (libai_context_calibration_observe(&calibration,100,(libai_token_usage){25,4,3})!=1 ||
+        libai_context_calibration_observe(&calibration,200,(libai_token_usage){80,0,LIBAI_USAGE_INPUT})!=1 ||
+        libai_context_calibration_estimate(&calibration,100,&tokens) || tokens!=35)
+        return 20;
     return ide_provider_result_message(IDE_PROVIDER_OK) == NULL;
 }
