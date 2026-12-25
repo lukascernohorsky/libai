@@ -313,4 +313,42 @@ static inline int libai_model_list_select(const libai_model_list *list,
         LIBAI_MODEL_SELECTION_FIRST,index,id};
     return 0;
 }
+#define LIBAI_HAVE_MODEL_LIST_MAPPED_SELECTION 1
+/* Restore an exact ID among visible rows, optionally choosing the first
+ * visible model when absent. Duplicate IDs select the first mapped row.
+ * The map must belong to this current list. On success return 0 and
+ * report the selected original index and visible row, or SIZE_MAX for
+ * both when no selection exists. On invalid input return -1 with no
+ * selection. Neither the list nor map is changed. */
+static inline int libai_model_list_select_mapped(const libai_model_list *list,
+    const size_t *indices,size_t count,ide_provider_text previous,int select_first,
+    libai_model_selection *out,size_t *row)
+{
+    if (!out || !row) return -1;
+    *out=(libai_model_selection){LIBAI_MODEL_SELECTION_NONE,SIZE_MAX,{0}};
+    *row=SIZE_MAX;
+    if (!list || count>list->count || (!indices && count) ||
+        (!previous.data && previous.len)) return -1;
+    size_t chosen=SIZE_MAX;
+    ide_provider_text id={0};
+    for (size_t i=0;i<count;++i) {
+        ide_provider_text candidate;
+        if (libai_model_list_get(list,indices[i],&candidate)) return -1;
+        if (chosen==SIZE_MAX && previous.len && candidate.len==previous.len &&
+            !memcmp(candidate.data,previous.data,previous.len)) {
+            chosen=i;
+            id=candidate;
+        }
+    }
+    libai_model_selection_kind kind=LIBAI_MODEL_SELECTION_EXACT;
+    if (chosen==SIZE_MAX) {
+        if (!select_first || !count) return 0;
+        chosen=0;
+        kind=LIBAI_MODEL_SELECTION_FIRST;
+        if (libai_model_list_get(list,indices[0],&id)) return -1;
+    }
+    *out=(libai_model_selection){kind,indices[chosen],id};
+    *row=chosen;
+    return 0;
+}
 #endif
