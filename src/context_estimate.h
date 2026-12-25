@@ -3,6 +3,7 @@
 #define LIBAI_CONTEXT_ESTIMATE_H
 #include <stddef.h>
 #include "token_usage.h"
+#include "provider.h"
 /* Heuristic only: not a tokenizer or a guaranteed upper bound. */
 static inline size_t libai_estimate_tokens(size_t bytes)
 {
@@ -18,6 +19,57 @@ static inline int libai_estimate_calibrated(size_t bytes,size_t sample_bytes,
     if (!sample_bytes || !sample_tokens || bytes>((size_t)-1)/sample_tokens) return -1;
     size_t product=bytes*sample_tokens;
     *out=product/sample_bytes+(product%sample_bytes!=0);
+    return 0;
+}
+
+#define LIBAI_HAVE_CONTEXT_PROMPT_SIZE 1
+/* Content-only byte and message counts for an ordinary text conversation.
+ * The role totals partition the overall totals. Empty messages contribute
+ * one message and zero bytes. */
+typedef struct {
+    size_t messages,text_bytes;
+    size_t system_messages,system_bytes;
+    size_t user_messages,user_bytes;
+    size_t assistant_messages,assistant_bytes;
+} libai_context_prompt_size;
+
+/* Measure explicit content lengths (including UTF-8 bytes) in a caller's
+ * already assembled message list. Does not read the text bytes, encode JSON,
+ * count a model ID, role names, terminators or provider framing, or estimate
+ * tokens. A NULL list is allowed for zero messages. Invalid input or an
+ * unrepresentable total returns -1 with a zeroed result. This local metric
+ * does not establish that a provider would accept the request. */
+static inline int libai_context_measure_prompt(const ide_provider_message *messages,
+    size_t count,libai_context_prompt_size *out)
+{
+    if (!out) return -1;
+    *out=(libai_context_prompt_size){0};
+    if (!messages && count) return -1;
+    libai_context_prompt_size size={0};
+    for (size_t i=0;i<count;++i) {
+        const ide_provider_message *msg=&messages[i];
+        size_t bytes=msg->content.len;
+        if ((!msg->content.data && bytes) || bytes>SIZE_MAX-size.text_bytes)
+            return -1;
+        switch (msg->role) {
+        case IDE_PROVIDER_SYSTEM:
+            ++size.system_messages;
+            size.system_bytes+=bytes;
+            break;
+        case IDE_PROVIDER_USER:
+            ++size.user_messages;
+            size.user_bytes+=bytes;
+            break;
+        case IDE_PROVIDER_ASSISTANT:
+            ++size.assistant_messages;
+            size.assistant_bytes+=bytes;
+            break;
+        default: return -1;
+        }
+        ++size.messages;
+        size.text_bytes+=bytes;
+    }
+    *out=size;
     return 0;
 }
 
