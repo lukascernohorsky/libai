@@ -44,9 +44,9 @@ int main(void)
     if (version_len<0 || (size_t)version_len>=sizeof version ||
         strcmp(version,LIBAI_API_VERSION_STRING))
         return 1;
-#ifdef LIBAI_TEST_PKGCONFIG_VERSION
-    if (strcmp(LIBAI_TEST_PKGCONFIG_VERSION,LIBAI_API_VERSION_STRING)) {
-        fprintf(stderr,"Installed pkg-config API version does not match the header\n");
+#ifdef LIBAI_TEST_PACKAGE_VERSION
+    if (strcmp(LIBAI_TEST_PACKAGE_VERSION,LIBAI_API_VERSION_STRING)) {
+        fprintf(stderr,"Package API version does not match the header\n");
         return 1;
     }
 #endif

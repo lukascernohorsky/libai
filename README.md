@@ -11,6 +11,7 @@ No IDE, Tcl or Tk runtime is needed by the library.
 ## Build and verification
 
 Install a C17 compiler, make, ar, pkg-config and libcurl development files.
+The libcurl URL API requires libcurl 7.62 or newer.
 The archive uses libcurl; standalone applications link against the
 appropriate system libcurl libraries. Tests also use Tcl 8.6+ and
 standard Tcl's tcltest package for local loopback fixtures and native
@@ -108,6 +109,72 @@ When Tcl is versioned, set `TCLSH=tclsh8.6` in the environment and invoke
 `tclsh8.6 ci/run.tcl` so both the make and Tcl-driven checks use it.
 See the [Makefile](Makefile), [CI entry point](ci/run.tcl),
 [C test directory](tests/) and [Tcl test wrapper](tests/native.test).
+
+### Optional standalone CMake build
+
+CMake 3.21+ is an alternative to GNU make and BSD make, not an additional
+requirement for those builds. A library-only configure does not require Tcl.
+The default is a native C17 static archive linked to the system libcurl,
+with the same public headers and version as the make build.
+
+    cmake -S . -B ../libai-cmake -DCMAKE_BUILD_TYPE=Release
+    cmake --build ../libai-cmake
+    cmake --install ../libai-cmake --prefix "$PWD/stage-cmake-direct"
+
+The standard install layout is selected by CMake's GNUInstallDirs module.
+For a staged POSIX installation use an explicitly configured prefix
+and apply DESTDIR only to the installation command:
+
+    cmake -S . -B ../libai-cmake-test -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON -DCMAKE_INSTALL_PREFIX=/usr/local
+    cmake --build ../libai-cmake-test
+    ctest --test-dir ../libai-cmake-test --output-on-failure --no-tests=error
+    DESTDIR="$PWD/stage-cmake" cmake --install ../libai-cmake-test
+
+The optional native tests require Tcl 8.6+ and keep C assertions enabled
+in Release builds. The complete CTest suite runs every C test executable
+(using the existing local loopback fixtures where needed) and the
+mandatory Tcl wrapper; qualification requires all listed tests to run and
+pass, not a filtered CTest run. Version metadata regression tests exercise
+the CMake extraction logic in this build, so CMake testing does not require
+the make build's awk utility. For multi-configuration generators, pass
+`--config Release` to build/install and `-C Release` to CTest.
+FreeBSD native tests use the same running
+kernel and userland release gate as the make runner. Use
+`BUILD_TESTING=OFF` for cross-compilation, where native executables cannot
+be qualified on the build host.
+
+The CMake install additionally exports a relocatable package for downstream
+projects. A consumer can link its own executable against the installed
+package without referring to the original libai source or build directory:
+
+    find_package(libai CONFIG REQUIRED)
+    target_link_libraries(app PRIVATE libai::libai)
+
+Use `-DCMAKE_PREFIX_PATH=<installed-prefix>` when configuring that project
+if the prefix is outside CMake's default search path. The exported target
+brings in the system CURL target; it does not bundle libcurl. Headers can be
+included as `<libai/libai.h>` from the target (or `<libai.h>` for short
+header compatibility). The package's exact version can be requested with
+`find_package(libai 0.1.0 EXACT CONFIG REQUIRED)`; compatibility of
+different experimental API versions is not assumed.
+
+For example, the independent installed consumer fixture uses only the
+installed package and the public API:
+
+    cmake -S tests/cmake-consumer -B ../libai-consumer -DCMAKE_PREFIX_PATH="$PWD/stage-cmake/usr/local" -DLIBAI_REQUIRED_VERSION=0.1.0
+    cmake --build ../libai-consumer
+    ctest --test-dir ../libai-consumer --output-on-failure --no-tests=error
+
+Relative `CMAKE_INSTALL_LIBDIR` and `CMAKE_INSTALL_INCLUDEDIR` may be
+overridden when configuring an installation. For a nonstandard package
+directory, explicitly set `libai_DIR` to the installed
+`<libdir>/cmake/libai` directory. Absolute/out-of-prefix destinations
+are rejected to keep the CMake and pkg-config metadata relocatable.
+The generated pkg-config file is installed at `<libdir>/pkgconfig/libai.pc`;
+its relative prefix adjusts to the chosen directory layout. Moving the
+complete install tree to another writable prefix preserves both metadata
+formats. The plain make installation continues to use `lib` and `include`
+and supplies pkg-config metadata.
 
 Link the archive before `pkg-config --libs libcurl`. In a source checkout
 use `-Isrc` and include `"libai.h"`; for an installed prefix use

@@ -1,10 +1,10 @@
-prefix=${pcfiledir}/../..
-libdir=${prefix}/lib
-includedir=${prefix}/include
+prefix=${pcfiledir}/@LIBAI_PC_PREFIX_REL@
+libdir=${prefix}/@LIBAI_INSTALL_LIBDIR@
+includedir=${prefix}/@LIBAI_INSTALL_INCLUDEDIR@
 
 Name: libai
 Description: Standalone text chat and model-list client library
 Version: @LIBAI_VERSION@
-Requires: libcurl
+Requires: libcurl >= 7.62
 Libs: -L${libdir} -lai
 Cflags: -I${includedir}
