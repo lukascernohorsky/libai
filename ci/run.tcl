@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Provider-independent native CI entry point.
 set root [file dirname [file dirname [file normalize [info script]]]]
+source [file join $root ci freebsd-release.tcl]
 set make make
 set stage {}
 set builddir [file join $root build]
@@ -11,6 +12,7 @@ foreach arg $argv {
     } else {error "Unknown option: $arg"}
 }
 cd $root
+::libai_ci::require_freebsd_release
 proc run {args} {
     puts [list {*}$args]
     if {[catch {exec {*}$args >@stdout 2>@stderr} message options]} {

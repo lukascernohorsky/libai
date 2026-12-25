@@ -14,7 +14,16 @@ Install a C17 compiler, make, ar, pkg-config and libcurl development files.
 The archive uses libcurl; standalone applications link against the
 appropriate system libcurl libraries. Tests also use Tcl 8.6+ and
 standard Tcl's tcltest package for local loopback fixtures and native
-C test execution. On FreeBSD with Tcl 8.6 installed as `tclsh8.6`,
+C test execution. The minimum FreeBSD running kernel and userland for
+qualification is
+**15.2-RELEASE**, including its patch levels or newer RELEASE versions;
+earlier releases, prereleases and development snapshots are outside this
+test policy. The portable test runner checks the actual running kernel
+with `freebsd-version -r` and the installed userland with
+`freebsd-version -u`. Both must meet the minimum, and the runner fails
+if either version or its qualification cannot be established. Other OS
+test paths are unchanged.
+On the qualifying FreeBSD release with Tcl 8.6 installed as `tclsh8.6`,
 use `pkg install curl pkgconf tcl86` and
 `make check TCLSH=tclsh8.6`. No provider process is needed for these tests.
 
@@ -128,6 +137,9 @@ Recorded development checkpoints (25 December 2026):
 The [hosted C17 workflow](.github/workflows/ci.yml) and
 [native make workflow](.github/workflows/native-make.yml) use Linux:
 running BSD bmake there is not a native FreeBSD or NetBSD OS test.
+There is currently no hosted FreeBSD guest lane for libai. The minimum
+kernel and userland release above is a qualification policy, not evidence
+that a FreeBSD 15.2 guest has already been provisioned or passed testing.
 The [smoke workflow](.github/workflows/ci-smoke.yml) checks runner and Tcl
 startup; it does not qualify the C library. Live inference and native BSD
 OS qualification remain separate from loopback tests. The IDE optionally
