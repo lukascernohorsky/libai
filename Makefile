@@ -79,6 +79,17 @@ check-installed:
 	$(CC) $(CPPFLAGS) $(CFLAGS) -std=c17 -DLIBAI_TEST_INSTALLED_HEADERS -I"$(INSTALLED_PREFIX)/include" tests/public_api.c "$(INSTALLED_PREFIX)/lib/libai.a" $(LDFLAGS) `$(PKG_CONFIG) --libs libcurl` -o "$(BUILD_DIR)/test_installed_public_api"
 	"$(BUILD_DIR)/test_installed_public_api"
 
+# Verify all installed headers are self-contained and have effective
+# include guards, without supplying the source tree as an include path.
+check-installed-headers:
+	test -n "$(INSTALLED_PREFIX)"
+	@set -e; for src in src/*.h; do \
+	  name=`basename "$$src"`; test -f "$(INSTALLED_PREFIX)/include/libai/$$name"; \
+	  printf '#include <libai/%s>\n#include <libai/%s>\nint main(void) { return 0; }\n' "$$name" "$$name" | \
+	    $(CC) $(CPPFLAGS) $(CFLAGS) -std=c17 -Wall -Wextra -I"$(INSTALLED_PREFIX)/include" -x c -fsyntax-only -; \
+	  echo "PASS installed header $$name"; \
+	done
+
 # Also verify standard pkg-config discovery without source include paths or
 # a manually specified archive. Select the staged package, not a system copy.
 check-pkgconfig:
@@ -105,4 +116,4 @@ clean:
 	done
 	rm -f $(OBJECTS) "$(BUILD_DIR)/libai.a" "$(BUILD_DIR)/test_installed_public_api" "$(BUILD_DIR)/test_pkgconfig_public_api"
 	@rmdir "$(BUILD_DIR)" 2>/dev/null || :
-.PHONY: all check clean install check-installed check-pkgconfig
+.PHONY: all check clean install check-installed check-installed-headers check-pkgconfig
