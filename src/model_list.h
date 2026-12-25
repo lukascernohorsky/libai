@@ -119,6 +119,32 @@ static inline int libai_model_list_find(const libai_model_list *list,
     return 0;
 }
 
+#define LIBAI_HAVE_MODEL_LIST_SEARCH 1
+/* Scan advertised IDs from start inclusive, retaining response order and
+ * duplicates. Query is a case-sensitive byte substring (not locale-dependent);
+ * an empty query matches all IDs. Return 1 with matching index, 0 when
+ * exhausted, -1 for invalid input. No list mutation or provider call. */
+static inline int libai_model_list_search(const libai_model_list *list,
+    ide_provider_text query,size_t start,size_t *match)
+{
+    if (!match) return -1;
+    *match=SIZE_MAX;
+    if (!list || start>list->count || (!query.data && query.len)) return -1;
+    for (size_t i=start;i<list->count;++i) {
+        ide_provider_text candidate;
+        if (libai_model_list_get(list,i,&candidate)) return -1;
+        if (!query.len) { *match=i; return 1; }
+        if (query.len>candidate.len) continue;
+        for (size_t j=0;j<=candidate.len-query.len;++j) {
+            if (!memcmp(candidate.data+j,query.data,query.len)) {
+                *match=i;
+                return 1;
+            }
+        }
+    }
+    return 0;
+}
+
 #define LIBAI_HAVE_MODEL_LIST_SELECTION 1
 typedef enum {
     LIBAI_MODEL_SELECTION_NONE,
