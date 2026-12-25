@@ -145,6 +145,28 @@ int main(void)
         mapping_count==4 && mapped[0]==2 && mapped[1]==1 && mapped[2]==3 && mapped[3]==0);
     CHECK(libai_model_list_mapped_row(&list,mapped,mapping_count,3,&visible)==1 && visible==2);
     CHECK(libai_model_list_mapped_row(&list,mapped,mapping_count,1,&visible)==1 && visible==1);
+    CHECK(!libai_model_list_select_mapped(&list,mapped,mapping_count,
+        (ide_provider_text){"ab",2},0,&selection,&visible));
+    CHECK(selection.kind==LIBAI_MODEL_SELECTION_EXACT && selection.index==1 &&
+        visible==1 && !strcmp(selection.id.data,"ab"));
+    CHECK(!libai_model_list_select_mapped(&list,mapped,mapping_count,
+        (ide_provider_text){"absent",6},1,&selection,&visible));
+    CHECK(selection.kind==LIBAI_MODEL_SELECTION_FIRST && selection.index==2 &&
+        visible==0 && !strcmp(selection.id.data,"ABC"));
+    CHECK(!libai_model_list_sorted_indices(&list,(ide_provider_text){"abc",3},mapped,4,&mapping_count) &&
+        mapping_count==1 && mapped[0]==0);
+    CHECK(!libai_model_list_select_mapped(&list,mapped,mapping_count,
+        (ide_provider_text){"ab",2},0,&selection,&visible));
+    CHECK(selection.kind==LIBAI_MODEL_SELECTION_NONE && selection.index==SIZE_MAX &&
+        visible==SIZE_MAX && !selection.id.data);
+    CHECK(!libai_model_list_select_mapped(&list,mapped,mapping_count,
+        (ide_provider_text){"ab",2},1,&selection,&visible));
+    CHECK(selection.kind==LIBAI_MODEL_SELECTION_FIRST && selection.index==0 &&
+        visible==0 && !strcmp(selection.id.data,"abc"));
+    CHECK(!libai_model_list_select_mapped(&list,NULL,0,(ide_provider_text){0},1,&selection,&visible));
+    CHECK(selection.kind==LIBAI_MODEL_SELECTION_NONE && visible==SIZE_MAX);
+    CHECK(libai_model_list_select_mapped(&list,NULL,1,(ide_provider_text){0},1,&selection,&visible)==-1 &&
+        selection.kind==LIBAI_MODEL_SELECTION_NONE && visible==SIZE_MAX);
     CHECK(libai_model_list_sorted_indices(NULL,(ide_provider_text){0},mapped,4,&mapping_count)==-1 && !mapping_count);
 
     /* A caller-sized exact-fit store includes the terminating NUL. One
