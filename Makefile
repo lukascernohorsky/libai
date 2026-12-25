@@ -5,6 +5,8 @@ PKG_CONFIG ?= pkg-config
 TCLSH ?= tclsh
 PREFIX ?= /usr/local
 BUILD_DIR ?= build
+INSTALLED_LIBDIR ?= lib
+INSTALLED_INCLUDEDIR ?= include
 OBJECTS = $(BUILD_DIR)/http.o $(BUILD_DIR)/provider.o $(BUILD_DIR)/chat_request.o $(BUILD_DIR)/json.o $(BUILD_DIR)/ndjson.o $(BUILD_DIR)/sse.o $(BUILD_DIR)/ollama_json.o $(BUILD_DIR)/ollama_request.o $(BUILD_DIR)/ollama_tags.o $(BUILD_DIR)/llama_json.o $(BUILD_DIR)/llama_provider.o
 HEADERS = src/*.h Makefile
 all: $(BUILD_DIR)/libai.a $(BUILD_DIR)/libai.pc
@@ -85,7 +87,7 @@ install: all
 check-installed:
 	test -n "$(INSTALLED_PREFIX)"
 	mkdir -p "$(BUILD_DIR)"
-	$(CC) $(CPPFLAGS) $(CFLAGS) -std=c17 -DLIBAI_TEST_INSTALLED_HEADERS -I"$(INSTALLED_PREFIX)/include" tests/public_api.c "$(INSTALLED_PREFIX)/lib/libai.a" $(LDFLAGS) `$(PKG_CONFIG) --libs libcurl` -UNDEBUG -o "$(BUILD_DIR)/test_installed_public_api"
+	$(CC) $(CPPFLAGS) $(CFLAGS) -std=c17 -DLIBAI_TEST_INSTALLED_HEADERS -I"$(INSTALLED_PREFIX)/$(INSTALLED_INCLUDEDIR)" tests/public_api.c "$(INSTALLED_PREFIX)/$(INSTALLED_LIBDIR)/libai.a" $(LDFLAGS) `$(PKG_CONFIG) --libs libcurl` -UNDEBUG -o "$(BUILD_DIR)/test_installed_public_api"
 	"$(BUILD_DIR)/test_installed_public_api"
 
 # Verify all installed headers are self-contained and have effective
@@ -93,9 +95,9 @@ check-installed:
 check-installed-headers:
 	test -n "$(INSTALLED_PREFIX)"
 	@set -e; for src in src/*.h; do \
-	  name=`basename "$$src"`; test -f "$(INSTALLED_PREFIX)/include/libai/$$name"; \
+	  name=`basename "$$src"`; test -f "$(INSTALLED_PREFIX)/$(INSTALLED_INCLUDEDIR)/libai/$$name"; \
 	  printf '#include <libai/%s>\n#include <libai/%s>\nint main(void) { return 0; }\n' "$$name" "$$name" | \
-	    $(CC) $(CPPFLAGS) $(CFLAGS) -std=c17 -Wall -Wextra -I"$(INSTALLED_PREFIX)/include" -x c -fsyntax-only -; \
+	    $(CC) $(CPPFLAGS) $(CFLAGS) -std=c17 -Wall -Wextra -I"$(INSTALLED_PREFIX)/$(INSTALLED_INCLUDEDIR)" -x c -fsyntax-only -; \
 	  echo "PASS installed header $$name"; \
 	done
 
@@ -103,16 +105,16 @@ check-installed-headers:
 # a manually specified archive. Select the staged package, not a system copy.
 check-pkgconfig:
 	test -n "$(INSTALLED_PREFIX)"
-	test -f "$(INSTALLED_PREFIX)/lib/pkgconfig/libai.pc"
+	test -f "$(INSTALLED_PREFIX)/$(INSTALLED_LIBDIR)/pkgconfig/libai.pc"
 	mkdir -p "$(BUILD_DIR)"
-	@set -e; pcdir=$$(cd "$(INSTALLED_PREFIX)/lib/pkgconfig" && pwd -P); \
+	@set -e; pcdir=$$(cd "$(INSTALLED_PREFIX)/$(INSTALLED_LIBDIR)/pkgconfig" && pwd -P); \
 	  export PKG_CONFIG_PATH="$$pcdir$${PKG_CONFIG_PATH:+:$$PKG_CONFIG_PATH}"; \
 	  selected=$$($(PKG_CONFIG) --variable=pcfiledir libai); \
 	  test "$$(cd "$$selected" && pwd -P)" = "$$pcdir"; \
 	  libdir=$$($(PKG_CONFIG) --variable=libdir libai); \
 	  includedir=$$($(PKG_CONFIG) --variable=includedir libai); \
 	  test "$$(cd "$$libdir" && pwd -P)" = "$$(cd "$$pcdir/.." && pwd -P)"; \
-	  test "$$(cd "$$includedir" && pwd -P)" = "$$(cd "$$pcdir/../../include" && pwd -P)"; \
+	  test "$$(cd "$$includedir" && pwd -P)" = "$$(cd "$(INSTALLED_PREFIX)/$(INSTALLED_INCLUDEDIR)" && pwd -P)"; \
 	  version=$$($(PKG_CONFIG) --modversion libai); test -n "$$version"; \
 	  $(CC) $(CPPFLAGS) $(CFLAGS) -std=c17 -DLIBAI_TEST_INSTALLED_HEADERS "-DLIBAI_TEST_PACKAGE_VERSION=\"$$version\"" `$(PKG_CONFIG) --cflags libai` tests/public_api.c $(LDFLAGS) `$(PKG_CONFIG) --libs libai` -UNDEBUG -o "$(BUILD_DIR)/test_pkgconfig_public_api"; \
 	  "$(BUILD_DIR)/test_pkgconfig_public_api"; \
