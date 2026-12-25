@@ -24,10 +24,23 @@ jobs:
         run: |
           set -o pipefail
           tclsh ci/run.tcl --make=${{ matrix.make }} --stage="$RUNNER_TEMP/stage" 2>&1 | tee native-ci.log
+      - name: Install CMake package qualification tools
+        if: matrix.make == 'make'
+        run: sudo apt-get install -y cmake
+      - name: Compare and consume four relocated packages
+        if: matrix.make == 'make'
+        shell: bash
+        env:
+          CFLAGS: -O2 -Wall -Wextra -Wpedantic -Werror
+        run: |
+          set -o pipefail
+          tclsh ci/package-smoke.tcl "$RUNNER_TEMP/package-qualification" 2>&1 | tee package-ci.log
       - name: Preserve CI diagnostics
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: native-ci-${{ matrix.make }}
-          path: native-ci.log
+          path: |
+            native-ci.log
+            package-ci.log
           if-no-files-found: warn

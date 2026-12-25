@@ -176,6 +176,7 @@ complete install tree to another writable prefix preserves both metadata
 formats. The plain make installation continues to use `lib` and `include`
 and supplies pkg-config metadata.
 
+The Native make CI runs the package comparison once in its existing GNU lane (no extra runner).
 For local qualification of the three equivalent package build systems,
 run the optional [package smoke entry point](ci/package-smoke.tcl):
 
