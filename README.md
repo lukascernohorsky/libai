@@ -31,11 +31,18 @@ and archive:
 
     make install DESTDIR="$PWD/stage" PREFIX=/usr/local
     make check-installed INSTALLED_PREFIX="$PWD/stage/usr/local"
+    make check-pkgconfig INSTALLED_PREFIX="$PWD/stage/usr/local"
 
 The installed consumer check includes the generation, context-session,
 model-list and cumulative usage APIs and makes no provider requests. Use
 `INSTALLED_PREFIX` for the consumer so BSD make does not interpret
 `DESTDIR` as a compiler sysroot.
+
+The install includes [libai.pc](libai.pc) under `lib/pkgconfig`. Its
+prefix is relative to the installed metadata location, so a staged or
+non-default prefix works without embedding the original build directory
+or the staging path. The pkg-config test independently discovers that
+installed package and compiles and executes the same public consumer.
 
 The portable CI entry point runs all C test executables, the Tcl test
 wrapper, installs into the supplied staging directory and checks an installed
@@ -55,6 +62,16 @@ use `-Isrc` and include `"libai.h"`; for an installed prefix use
 
     PREFIX=/usr/local
     cc -std=c17 -I"$PREFIX/include" app.c "$PREFIX/lib/libai.a" $(pkg-config --libs libcurl) -o app
+
+Alternatively, with the installed package on the pkg-config search path:
+
+    cc -std=c17 $(pkg-config --cflags libai) app.c $(pkg-config --libs libai) -o app
+
+For a non-default prefix, prepend its `lib/pkgconfig` directory to
+`PKG_CONFIG_PATH`. The library is a static archive and its metadata
+includes libcurl as a direct link dependency, so ordinary `--libs`
+works with the system's shared libcurl. This does not bundle libcurl or
+force its dependencies to be linked statically.
 
 Initialize HTTP once with `ide_http_init()` before provider requests,
 configure explicit URLs in `ollama_tags.h` or `llama_provider.h` and call
