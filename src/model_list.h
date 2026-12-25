@@ -182,6 +182,28 @@ static inline int libai_model_list_filter_row(const libai_model_list *list,
     return result;
 }
 
+#define LIBAI_HAVE_MODEL_LIST_FILTER_INDEX 1
+/* Locate an original advertised index within filtered visible rows. An
+ * index outside the list is invalid; a valid but hidden index returns 0.
+ * Return 1 when visible or -1 on invalid input. row is SIZE_MAX unless
+ * found. This inverse mapping preserves duplicate rows and selection. */
+static inline int libai_model_list_filter_index(const libai_model_list *list,
+    ide_provider_text query,size_t index,size_t *row)
+{
+    if (!row) return -1;
+    *row=SIZE_MAX;
+    if (!list || index>=list->count) return -1;
+    size_t start=0,match,visible=0;
+    int result;
+    while ((result=libai_model_list_search(list,query,start,&match))==1) {
+        if (match==index) { *row=visible; return 1; }
+        if (match>index) return 0;
+        ++visible;
+        start=match+1;
+    }
+    return result;
+}
+
 #define LIBAI_HAVE_MODEL_LIST_SELECTION 1
 typedef enum {
     LIBAI_MODEL_SELECTION_NONE,
