@@ -4,7 +4,7 @@ includedir=${prefix}/include
 
 Name: libai
 Description: Standalone text chat and model-list client library
-Version: 0.1.0
+Version: @LIBAI_VERSION@
 Requires: libcurl
 Libs: -L${libdir} -lai
 Cflags: -I${includedir}

@@ -45,7 +45,7 @@ Use the same `BUILD_DIR` for install and for installed consumer checks.
 With a fixed directory, clean before changing compiler or compilation
 flags. Use simple directory paths without spaces or shell metacharacters
 for make targets. `make BUILD_DIR=../libai-debug clean` removes only the
-known generated archive, objects and test executables; an unrelated file
+known generated archive, metadata, objects and test executables; an unrelated file
 in that directory is not removed.
 
 To verify an installation without writing to the system prefix, stage it
@@ -67,11 +67,16 @@ C header is present and compiles as the first include in a C17 translation
 unit, included twice. It checks header self-containment and include guards
 without adding a source-tree include path or linking a provider.
 
-The install includes [libai.pc](libai.pc) under `lib/pkgconfig`. Its
-prefix is relative to the installed metadata location, so a staged or
+The build generates `libai.pc` from the [template](libai.pc.in) under
+the selected build directory, using the literal API version components
+in the [public version header](src/version.h). Installation copies it
+under `lib/pkgconfig`. There is only one source of version numbers.
+Its prefix is relative to the installed metadata location, so a staged or
 non-default prefix works without embedding the original build directory
 or the staging path. The pkg-config test independently discovers that
-installed package and compiles and executes the same public consumer.
+installed package and compiles and executes the same public consumer,
+including comparing the discovered metadata version with the header's
+`LIBAI_API_VERSION_STRING`.
 
 The portable CI entry point runs all C test executables, the Tcl test
 wrapper, installs into the supplied staging directory and checks each
@@ -161,7 +166,10 @@ against the exact library revision. The ABI is experimental.
 Include `<libai/libai.h>` when using the default installed header layout.
 Link `libai.a` and libcurl (use `pkg-config --libs libcurl`). The
 `LIBAI_API_VERSION_*` macros identify the experimental source API, not a
-stable binary ABI. Optional additions advertise `LIBAI_HAVE_*` feature
+stable binary ABI. `LIBAI_API_VERSION_STRING` is the corresponding
+dot-separated version derived from the numeric components. These macros
+are present via `<libai/libai.h>` or the standalone `<libai/version.h>`.
+Optional additions advertise `LIBAI_HAVE_*` feature
 macros in the corresponding public headers; feature detection is preferable
 to assuming an experimental version number implies every addition.
 Initialize HTTP before provider requests and clean up

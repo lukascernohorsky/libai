@@ -2,9 +2,7 @@
 #ifndef LIBAI_H
 #define LIBAI_H
 
-#define LIBAI_API_VERSION_MAJOR 0
-#define LIBAI_API_VERSION_MINOR 1
-#define LIBAI_API_VERSION_PATCH 0
+#include "version.h"
 
 /* Experimental API. Existing ide_ symbols remain source compatible. */
 #include "provider.h"
