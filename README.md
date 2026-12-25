@@ -76,7 +76,16 @@ installed package and compiles and executes the same public consumer.
 The portable CI entry point runs all C test executables, the Tcl test
 wrapper, installs into the supplied staging directory and checks each
 installed header and both installed consumer builds. Run either supported
-make implementation:
+make implementation.
+
+The qualification checks keep C assertions enabled even when the archive
+is compiled with release flags such as `-DNDEBUG`. The Tcl wrapper is a
+full-suite entry point: skipped cases (including command-line filters
+that omit tests), an empty suite or any failure return a nonzero exit
+status. Installed consumer checks also require the advertised feature
+macros and version to match this candidate.
+
+For example:
 
     tclsh ci/run.tcl --make=make --stage="$PWD/stage"
     tclsh ci/run.tcl --make=bmake --stage="$PWD/stage-bmake"

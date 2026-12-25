@@ -60,7 +60,7 @@ $(BUILD_DIR)/sse.o: src/sse.c $(HEADERS)
 check: all
 	@set -e; for src in tests/*.c; do \
 	  name=`basename "$$src" .c`; bin="$(BUILD_DIR)/test_$$name"; \
-	  $(CC) $(CPPFLAGS) $(CFLAGS) -std=c17 -Isrc "$$src" "$(BUILD_DIR)/libai.a" $(LDFLAGS) `$(PKG_CONFIG) --libs libcurl` -o "$$bin"; \
+	  $(CC) $(CPPFLAGS) $(CFLAGS) -std=c17 -Isrc "$$src" "$(BUILD_DIR)/libai.a" $(LDFLAGS) `$(PKG_CONFIG) --libs libcurl` -UNDEBUG -o "$$bin"; \
 	  case "$$name" in http|ollama_tags|ollama_chat|ollama_stream|llama_provider) $(TCLSH) tests/http_fixture.tcl "$$bin";; *) "$$bin";; esac; \
 	  echo "PASS $$name"; \
 	done
@@ -76,7 +76,7 @@ install: all
 check-installed:
 	test -n "$(INSTALLED_PREFIX)"
 	mkdir -p "$(BUILD_DIR)"
-	$(CC) $(CPPFLAGS) $(CFLAGS) -std=c17 -DLIBAI_TEST_INSTALLED_HEADERS -I"$(INSTALLED_PREFIX)/include" tests/public_api.c "$(INSTALLED_PREFIX)/lib/libai.a" $(LDFLAGS) `$(PKG_CONFIG) --libs libcurl` -o "$(BUILD_DIR)/test_installed_public_api"
+	$(CC) $(CPPFLAGS) $(CFLAGS) -std=c17 -DLIBAI_TEST_INSTALLED_HEADERS -I"$(INSTALLED_PREFIX)/include" tests/public_api.c "$(INSTALLED_PREFIX)/lib/libai.a" $(LDFLAGS) `$(PKG_CONFIG) --libs libcurl` -UNDEBUG -o "$(BUILD_DIR)/test_installed_public_api"
 	"$(BUILD_DIR)/test_installed_public_api"
 
 # Verify all installed headers are self-contained and have effective
@@ -105,7 +105,7 @@ check-pkgconfig:
 	  test "$$(cd "$$libdir" && pwd -P)" = "$$(cd "$$pcdir/.." && pwd -P)"; \
 	  test "$$(cd "$$includedir" && pwd -P)" = "$$(cd "$$pcdir/../../include" && pwd -P)"; \
 	  test "$$($(PKG_CONFIG) --modversion libai)" = "0.1.0"; \
-	  $(CC) $(CPPFLAGS) $(CFLAGS) -std=c17 -DLIBAI_TEST_INSTALLED_HEADERS `$(PKG_CONFIG) --cflags libai` tests/public_api.c $(LDFLAGS) `$(PKG_CONFIG) --libs libai` -o "$(BUILD_DIR)/test_pkgconfig_public_api"; \
+	  $(CC) $(CPPFLAGS) $(CFLAGS) -std=c17 -DLIBAI_TEST_INSTALLED_HEADERS `$(PKG_CONFIG) --cflags libai` tests/public_api.c $(LDFLAGS) `$(PKG_CONFIG) --libs libai` -UNDEBUG -o "$(BUILD_DIR)/test_pkgconfig_public_api"; \
 	  "$(BUILD_DIR)/test_pkgconfig_public_api"; \
 	  echo "PASS pkg-config installed public consumer"
 
