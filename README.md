@@ -1,20 +1,29 @@
 # libai
 
 A01–A02. Standalone C17 static library for Ollama and llama.cpp server.
-Source and 13 C tests extracted from lukascernohorsky/IDE at
+The original source and 13 C tests were extracted from lukascernohorsky/IDE at
 3fbd34758138aaf4e1cad5c9ffc881d23b6106d3 under Apache-2.0.
+The library has since gained independent request, model-list, context,
+generation and usage APIs; see the [license](LICENSE).
 The existing ide_ API names are retained for source compatibility.
 No IDE, Tcl or Tk runtime is needed by the library.
 
 ## Build and verification
 
 Install a C17 compiler, make, ar, pkg-config and libcurl development files.
-Tests use Tcl 8.6+ to run HTTP fixtures on loopback. On FreeBSD use
-pkg install curl pkgconf tcl86 and make check TCLSH=tclsh8.6.
+The archive uses libcurl; standalone applications link against the
+appropriate system libcurl libraries. Tests also use Tcl 8.6+ and
+standard Tcl's tcltest package for local loopback fixtures and native
+C test execution. On FreeBSD with Tcl 8.6 installed as `tclsh8.6`,
+use `pkg install curl pkgconf tcl86` and
+`make check TCLSH=tclsh8.6`. No provider process is needed for these tests.
 
     make
     make check
     make install PREFIX=/usr/local
+
+Choose an installation prefix writable by the installing user; a system
+prefix may require installation privileges. The build itself does not.
 
 To verify an installation without writing to the system prefix, stage it
 in a new directory and compile a consumer against the installed headers
@@ -23,29 +32,71 @@ and archive:
     make install DESTDIR="$PWD/stage" PREFIX=/usr/local
     make check-installed INSTALLED_PREFIX="$PWD/stage/usr/local"
 
-The installed consumer check includes the recent generation and
-context-session APIs and makes no provider requests. Use
+The installed consumer check includes the generation, context-session,
+model-list and cumulative usage APIs and makes no provider requests. Use
 `INSTALLED_PREFIX` for the consumer so BSD make does not interpret
 `DESTDIR` as a compiler sysroot.
 
-Link build/libai.a followed by pkg-config --libs libcurl. Include src during
-development or PREFIX/include/libai after installation. Initialize HTTP once
-with ide_http_init(), configure explicit URLs in ollama_tags.h or
-llama_provider.h and call ide_provider_execute() from provider.h. Clean up
-with ide_http_cleanup() after all requests. Calls are synchronous. For
-streaming, discard partial output on failure. No automatic fallback or tools.
+The portable CI entry point runs all C test executables, the Tcl test
+wrapper, installs into the supplied staging directory and checks an installed
+consumer. Run either supported make implementation:
 
-Local Linux verification passed all 13 test programs. Live inference and BSD
-builds still need verification. IDE keeps its embedded copy during migration.
-Next, compare consumers against an approved library revision before switching
-IDE linkage. The ABI is experimental.
+    tclsh ci/run.tcl --make=make --stage="$PWD/stage"
+    tclsh ci/run.tcl --make=bmake --stage="$PWD/stage-bmake"
+
+When Tcl is versioned, set `TCLSH=tclsh8.6` in the environment and invoke
+`tclsh8.6 ci/run.tcl` so both the make and Tcl-driven checks use it.
+See the [Makefile](Makefile), [CI entry point](ci/run.tcl),
+[C test directory](tests/) and [Tcl test wrapper](tests/native.test).
+
+Link the archive before `pkg-config --libs libcurl`. In a source checkout
+use `-Isrc` and include `"libai.h"`; for an installed prefix use
+`-I"$PREFIX/include"` with `<libai/libai.h>`. For example:
+
+    PREFIX=/usr/local
+    cc -std=c17 -I"$PREFIX/include" app.c "$PREFIX/lib/libai.a" $(pkg-config --libs libcurl) -o app
+
+Initialize HTTP once with `ide_http_init()` before provider requests,
+configure explicit URLs in `ollama_tags.h` or `llama_provider.h` and call
+`ide_provider_execute()` from `provider.h`. Clean up with
+`ide_http_cleanup()` after all requests. Calls are synchronous. For
+streaming, discard partial output on failure. Offline model-list decoding
+and arithmetic helpers need no HTTP initialization. No automatic fallback
+or tools are provided by this library.
+
+### Verification scope
+
+Recorded development checkpoints (25 December 2026):
+
+- The original extraction had 13 C test programs passing on Linux.
+- Hosted candidate for the model-list refresh change ([PR #49](https://github.com/lukascernohorsky/libai/pull/49)):
+  all 3 Ubuntu 24.04 jobs succeeded in [C17 run #176](https://github.com/lukascernohorsky/libai/actions/runs/51755346077)
+  and [native make run #70](https://github.com/lukascernohorsky/libai/actions/runs/51755346101).
+- The subsequent cumulative-usage development candidate ([PR #50](https://github.com/lukascernohorsky/libai/pull/50))
+  passed 48 C executables, 27 Tcl cases and the installed consumer with
+  strict C17 flags locally under both GNU make and BSD bmake on Linux.
+  Its focused usage-summary test also passed GCC static analysis and UBSan.
+  This is local verification, not a further hosted run or release promotion.
+
+The [hosted C17 workflow](.github/workflows/ci.yml) and
+[native make workflow](.github/workflows/native-make.yml) use Linux:
+running BSD bmake there is not a native FreeBSD or NetBSD OS test.
+The [smoke workflow](.github/workflows/ci-smoke.yml) checks runner and Tcl
+startup; it does not qualify the C library. Live inference and native BSD
+OS qualification remain separate from loopback tests. The IDE optionally
+links an installed libai archive; Agent can likewise consume an independent
+archive. Consumer integration must be qualified in those repositories
+against the exact library revision. The ABI is experimental.
 
 ## Public API
 
 Include `<libai/libai.h>` when using the default installed header layout.
 Link `libai.a` and libcurl (use `pkg-config --libs libcurl`). The
 `LIBAI_API_VERSION_*` macros identify the experimental source API, not a
-stable binary ABI. Initialize HTTP before provider requests and clean up
+stable binary ABI. Optional additions advertise `LIBAI_HAVE_*` feature
+macros in the corresponding public headers; feature detection is preferable
+to assuming an experimental version number implies every addition.
+Initialize HTTP before provider requests and clean up
 after all requests finish. Request and event buffers are borrowed for the
 call duration. Existing `ide_` symbols remain supported.
 
@@ -96,7 +147,8 @@ Before appending a new turn, `libai_context_plan_append()` can assess its
 prospective input token count against the reported active window and the
 measured current input. It reports whether the turn fits, how many tokens
 must be reclaimed, whether the turn is too large by itself or whether
-capacity or usage information is still unknown. For the 28,672-token input
+there is no input budget after reservation, or whether capacity or usage
+information is still unknown. For the 28,672-token input
 budget above, adding an estimated 16,000 input tokens would require reclaiming
 1,664 tokens. This function only reports a plan; it neither changes accounting
 nor modifies conversation history. The caller still owns input measurement
@@ -128,7 +180,9 @@ per successful completion. The input/output sums include only reported
 measurements, including measured zeros; the corresponding measured
 completion counts show coverage independently. Use
 `libai_usage_summary_complete()` to obtain complete totals for those
-fields measured in every completion. Partial sums can still be displayed
+fields measured in every completion (an empty summary has no measurements).
+Check the result of `libai_usage_summary_add()`: if a total cannot be
+represented, the entire previous summary remains unchanged. Partial sums can still be displayed
 with their coverage (e.g. "output: 25 measured tokens, 2 of 3 completions").
 No total is inferred for an unreported field. Starting an independent
 accounting period uses a new zeroed summary. These totals count all
@@ -209,8 +263,10 @@ refresh before mapping its new index.
 For tables rendering many rows, `libai_model_list_filter_indices()`
 builds a caller-owned array of the original advertised indices in one
 counting pass and one filling pass. A NULL array with zero capacity
-queries the required number of entries; insufficient capacity leaves the
-array unchanged. Rebuild the map when the query or model list changes.
+queries the required number of entries and returns 1 when storage is
+needed, or 0 for an empty result. Insufficient capacity leaves the
+array unchanged; -1 denotes invalid arguments. Rebuild the map when the
+query or model list changes.
 This avoids repeated scans of the filtered list when rendering all rows.
 
 For a small picker with optional alphabetical presentation,
@@ -243,14 +299,19 @@ To keep displaying the last completed model list while processing an
 already received refresh response, initialize a second list using its own
 text and entry buffers. Then call:
 
+    char spare_storage[4096];
+    libai_model_list_entry spare_entries[64];
+    libai_model_list spare = libai_model_list_begin(
+        spare_storage, sizeof spare_storage, spare_entries, 64);
     ide_provider_result result = libai_model_list_refresh(
         &list, &spare, libai_llama_models_decode, json, json_len);
 
 The same function accepts `ide_ollama_tags_decode` for Ollama responses.
 On success the two caller-owned buffer pairs exchange roles; the spare is
 empty and reusable for the next refresh. On decoding failure (including
-insufficient spare capacity), the current IDs, views and row maps are unchanged and
-the spare is empty. The two buffer pairs and input response must be
+insufficient spare capacity), the current IDs, views and row maps are
+unchanged and the spare is empty. Invalid helper arguments leave both
+lists unchanged. The two buffer pairs and input response must be
 disjoint. Size the spare using the measured response requirements if
 necessary. Rebuild maps and restore an independently saved ID after a
 successful refresh. This is purely an offline operation.
