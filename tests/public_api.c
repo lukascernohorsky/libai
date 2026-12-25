@@ -127,5 +127,7 @@ int main(void)
         (ide_provider_text){"local",5},0,&selected,&row) ||
         selected.kind!=LIBAI_MODEL_SELECTION_EXACT || selected.index!=0 ||
         row!=0 || strcmp(selected.id.data,"local")) return 16;
+    if (libai_model_list_unique_map(&model_list,mapping,&mapping_count) ||
+        mapping_count!=1 || mapping[0]!=0) return 17;
     return ide_provider_result_message(IDE_PROVIDER_OK) == NULL;
 }
