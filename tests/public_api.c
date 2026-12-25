@@ -137,5 +137,13 @@ int main(void)
         model_list.count!=1 || spare.text!=model_storage || spare.count ||
         libai_model_list_get(&model_list,0,&model_id) || strcmp(model_id.data,"local"))
         return 18;
+    libai_usage_summary summary={0};
+    libai_token_usage cumulative;
+    if (libai_usage_summary_add(&summary,(libai_token_usage){9,4,3}) ||
+        libai_usage_summary_add(&summary,(libai_token_usage){11,99,LIBAI_USAGE_INPUT}) ||
+        libai_usage_summary_complete(&summary,&cumulative) ||
+        summary.completions!=2 || summary.output_measured!=1 || summary.output_tokens!=4 ||
+        cumulative.known!=LIBAI_USAGE_INPUT || cumulative.input!=20)
+        return 19;
     return ide_provider_result_message(IDE_PROVIDER_OK) == NULL;
 }
