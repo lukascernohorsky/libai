@@ -167,6 +167,21 @@ int main(void)
     CHECK(selection.kind==LIBAI_MODEL_SELECTION_NONE && visible==SIZE_MAX);
     CHECK(libai_model_list_select_mapped(&list,NULL,1,(ide_provider_text){0},1,&selection,&visible)==-1 &&
         selection.kind==LIBAI_MODEL_SELECTION_NONE && visible==SIZE_MAX);
+    CHECK(!libai_model_list_sorted_indices(&list,(ide_provider_text){0},mapped,4,&mapping_count));
+    CHECK(!libai_model_list_unique_map(&list,mapped,&mapping_count) &&
+        mapping_count==3 && mapped[0]==2 && mapped[1]==1 && mapped[2]==0);
+    CHECK(list.count==4 && !libai_model_list_get(&list,3,&view) && !strcmp(view.data,"ab"));
+    CHECK(!libai_model_list_select_mapped(&list,mapped,mapping_count,
+        (ide_provider_text){"ab",2},0,&selection,&visible));
+    CHECK(selection.kind==LIBAI_MODEL_SELECTION_EXACT && selection.index==1 && visible==1);
+    CHECK(!libai_model_list_filter_indices(&list,(ide_provider_text){0},mapped,4,&mapping_count));
+    CHECK(!libai_model_list_unique_map(&list,mapped,&mapping_count) &&
+        mapping_count==3 && mapped[0]==0 && mapped[1]==1 && mapped[2]==2);
+    CHECK(!libai_model_list_filter_indices(&list,(ide_provider_text){"ab",2},mapped,4,&mapping_count));
+    CHECK(!libai_model_list_unique_map(&list,mapped,&mapping_count) &&
+        mapping_count==2 && mapped[0]==0 && mapped[1]==1);
+    mapping_count=0;
+    CHECK(!libai_model_list_unique_map(&list,NULL,&mapping_count) && !mapping_count);
     CHECK(libai_model_list_sorted_indices(NULL,(ide_provider_text){0},mapped,4,&mapping_count)==-1 && !mapping_count);
 
     /* A caller-sized exact-fit store includes the terminating NUL. One

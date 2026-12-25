@@ -220,3 +220,10 @@ restore an exact saved ID and its row in one operation. An optional
 fallback selects the first visible model, not the first hidden model in
 provider order. Duplicate IDs select the first mapped match. Leave the
 fallback disabled to keep a missing or filtered-out selection empty.
+
+For a picker that intentionally shows each exact model ID only once,
+`libai_model_list_unique_map()` compacts a caller-owned visible map in
+place, keeping the first occurrence in the map's current order. The
+provider response and duplicate IDs in the underlying list are retained.
+The new map length determines the visible rows; use the mapped selection
+helper to restore the saved ID after compaction.

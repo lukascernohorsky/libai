@@ -351,4 +351,35 @@ static inline int libai_model_list_select_mapped(const libai_model_list *list,
     *row=chosen;
     return 0;
 }
+#define LIBAI_HAVE_MODEL_LIST_UNIQUE_MAP 1
+/* Explicitly collapse duplicate IDs in a current visible-row map, keeping
+ * the first mapped index of each exact byte ID in presentation order.
+ * The provider list stays unchanged. On success count is the new mapped
+ * length; only its prefix is meaningful. This is optional and should be
+ * applied only when the caller wants one visible row per ID. An invalid
+ * map returns -1 before altering the map or count. */
+static inline int libai_model_list_unique_map(const libai_model_list *list,
+    size_t *indices,size_t *count)
+{
+    if (!list || !count || *count>list->count || (!indices && *count)) return -1;
+    for (size_t i=0;i<*count;++i) {
+        ide_provider_text candidate;
+        if (libai_model_list_get(list,indices[i],&candidate)) return -1;
+    }
+    size_t unique=0;
+    for (size_t i=0;i<*count;++i) {
+        ide_provider_text candidate;
+        if (libai_model_list_get(list,indices[i],&candidate)) return -1;
+        size_t j=0;
+        for (;j<unique;++j) {
+            ide_provider_text earlier;
+            if (libai_model_list_get(list,indices[j],&earlier)) return -1;
+            if (earlier.len==candidate.len &&
+                !memcmp(earlier.data,candidate.data,candidate.len)) break;
+        }
+        if (j==unique) indices[unique++]=indices[i];
+    }
+    *count=unique;
+    return 0;
+}
 #endif
