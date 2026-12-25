@@ -9,7 +9,29 @@ INSTALLED_LIBDIR ?= lib
 INSTALLED_INCLUDEDIR ?= include
 OBJECTS = $(BUILD_DIR)/http.o $(BUILD_DIR)/provider.o $(BUILD_DIR)/chat_request.o $(BUILD_DIR)/json.o $(BUILD_DIR)/ndjson.o $(BUILD_DIR)/sse.o $(BUILD_DIR)/ollama_json.o $(BUILD_DIR)/ollama_request.o $(BUILD_DIR)/ollama_tags.o $(BUILD_DIR)/llama_json.o $(BUILD_DIR)/llama_provider.o
 HEADERS = src/*.h Makefile
-all: $(BUILD_DIR)/libai.a $(BUILD_DIR)/libai.pc
+all: build-config
+	$(MAKE) libai-build
+
+libai-build: $(BUILD_DIR)/libai.a $(BUILD_DIR)/libai.pc
+
+# Record the effective build arguments, not just the source timestamps.
+# Use the same shell word expansion as the compiler recipes. Update the
+# stamp only when the configuration changes, preserving incremental builds.
+# Invalidate the known objects before a recursive make inspects timestamps.
+# This also works when BSD make or the filesystem has coarse timestamps.
+build-config:
+	mkdir -p "$(BUILD_DIR)"
+	@set -e; stamp="$(BUILD_DIR)/.build-config"; trap 'rm -f "$$stamp.tmp"' 0; \
+	  curl_version=$$($(PKG_CONFIG) --modversion libcurl); test -n "$$curl_version"; \
+	  curl_cflags=$$($(PKG_CONFIG) --cflags libcurl); \
+	  record() { key=$$1; shift; printf '%s\000%s\000' "$$key" "$$#"; \
+	    for arg do printf '%s\000' "$$arg"; done; }; \
+	  { record CC $(CC); record AR $(AR); record CPPFLAGS $(CPPFLAGS); \
+	    record CFLAGS $(CFLAGS); record PKG_CONFIG $(PKG_CONFIG); \
+	    record LIBCURL_VERSION "$$curl_version"; record LIBCURL_CFLAGS "$$curl_cflags"; \
+	  } > "$$stamp.tmp"; \
+	  if ! cmp -s "$$stamp.tmp" "$$stamp"; then \
+	    rm -f $(OBJECTS) "$(BUILD_DIR)/libai.a"; mv "$$stamp.tmp" "$$stamp"; fi
 
 # Version metadata derives from the same public header seen by consumers.
 $(BUILD_DIR)/libai.pc: libai.pc.in src/version.h tools/api-version.awk Makefile
@@ -76,7 +98,10 @@ check: all
 	  echo "PASS $$name"; \
 	done
 
-install: all
+install:
+	@if test -z "$(DESTDIR)"; then $(MAKE) all; fi
+	@test -f "$(BUILD_DIR)/libai.a" && test -f "$(BUILD_DIR)/libai.pc" || { \
+	  echo "Build the library before staging an installation" >&2; exit 1; }
 	mkdir -p "$(DESTDIR)$(PREFIX)/lib/pkgconfig" "$(DESTDIR)$(PREFIX)/include/libai"
 	cp "$(BUILD_DIR)/libai.a" "$(DESTDIR)$(PREFIX)/lib"/
 	cp "$(BUILD_DIR)/libai.pc" "$(DESTDIR)$(PREFIX)/lib/pkgconfig"/
@@ -125,6 +150,6 @@ clean:
 	@set -e; for src in tests/*.c; do \
 	  name=`basename "$$src" .c`; rm -f "$(BUILD_DIR)/test_$$name"; \
 	done
-	rm -f $(OBJECTS) "$(BUILD_DIR)/libai.a" "$(BUILD_DIR)/libai.pc" "$(BUILD_DIR)/libai.pc.tmp" "$(BUILD_DIR)/test_installed_public_api" "$(BUILD_DIR)/test_pkgconfig_public_api"
+	rm -f $(OBJECTS) "$(BUILD_DIR)/libai.a" "$(BUILD_DIR)/libai.pc" "$(BUILD_DIR)/libai.pc.tmp" "$(BUILD_DIR)/.build-config" "$(BUILD_DIR)/.build-config.tmp" "$(BUILD_DIR)/test_installed_public_api" "$(BUILD_DIR)/test_pkgconfig_public_api"
 	@rmdir "$(BUILD_DIR)" 2>/dev/null || :
-.PHONY: all check clean install check-installed check-installed-headers check-pkgconfig
+.PHONY: all libai-build build-config check clean install check-installed check-installed-headers check-pkgconfig

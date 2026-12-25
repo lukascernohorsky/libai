@@ -24,6 +24,11 @@ jobs:
         run: |
           set -o pipefail
           tclsh ci/run.tcl --make=${{ matrix.make }} --stage="$RUNNER_TEMP/stage" 2>&1 | tee native-ci.log
+      - name: Verify incremental build configuration and staging
+        shell: bash
+        run: |
+          set -o pipefail
+          tclsh ci/build-config-smoke.tcl ${{ matrix.make }} "$RUNNER_TEMP/config-qualification" 2>&1 | tee config-ci.log
       - name: Install CMake package qualification tools
         if: matrix.make == 'make'
         run: sudo apt-get install -y cmake
@@ -42,5 +47,6 @@ jobs:
           name: native-ci-${{ matrix.make }}
           path: |
             native-ci.log
+            config-ci.log
             package-ci.log
           if-no-files-found: warn

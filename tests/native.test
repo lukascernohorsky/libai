@@ -119,8 +119,17 @@ test native-api-version-metadata {Generate metadata version from literal public 
     set rejected [catch {extract_test_api_version $incorrect}]
     set duplicate "$definitions\n#define LIBAI_API_VERSION_PATCH 4"
     set rejected_duplicate [catch {extract_test_api_version $duplicate}]
-    list $version $rejected $rejected_duplicate
-} -result {2.12.3 1 1}
+    set expression [string map {MAJOR\ 2 MAJOR\ 2\ +\ 1} $definitions]
+    set comment [string map {PATCH\ 3 PATCH\ 3\ /*comment*/} $definitions]
+    set leading_zero [string map {MINOR\ 12 MINOR\ 012} $definitions]
+    set missing [join [lrange [split $definitions \n] 0 1] \n]
+    set crlf [string map [list \n \r\n] $definitions]
+    list $version [extract_test_api_version $crlf] $rejected $rejected_duplicate \
+        [catch {extract_test_api_version $expression}] \
+        [catch {extract_test_api_version $comment}] \
+        [catch {extract_test_api_version $leading_zero}] \
+        [catch {extract_test_api_version $missing}]
+} -result {2.12.3 2.12.3 1 1 1 1 1 1}
 test native-qualification-rejects-skips {An invocation selecting no qualification cases must exit nonzero} -body {
     set status [catch {
         exec [info nameofexecutable] [file join $root tests native.test] -match __libai_no_such_qualification_case__ 2>@1

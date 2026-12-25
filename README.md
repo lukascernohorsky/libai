@@ -43,8 +43,13 @@ compilers or flags, for example:
     make BUILD_DIR=../libai-debug install DESTDIR="$PWD/stage" PREFIX=/usr/local
 
 Use the same `BUILD_DIR` for install and for installed consumer checks.
-With a fixed directory, clean before changing compiler or compilation
-flags. Use simple directory paths without spaces or shell metacharacters
+The normal make entry points track compiler and archiver command arguments,
+compilation flags, pkg-config command and resolved libcurl version/flags.
+Changing those settings rebuilds the objects; unchanged settings retain the
+incremental build. Retain independent directories for concurrent builds.
+A staged `DESTDIR` installation copies the already-built library without
+compiling against the staging directory; build first with the desired flags.
+Use simple directory paths without spaces or shell metacharacters
 for make targets. `make BUILD_DIR=../libai-debug clean` removes only the
 known generated archive, metadata, objects and test executables; an unrelated file
 in that directory is not removed.
