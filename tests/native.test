@@ -2,46 +2,50 @@
 package require tcltest 2
 namespace import ::tcltest::test
 set root [file dirname [file dirname [file normalize [info script]]]]
+set builddir [file join $root build]
+if {[info exists env(LIBAI_BUILD_DIR)]} {
+    set builddir [file normalize [file join $root $env(LIBAI_BUILD_DIR)]]
+}
 foreach name {context_budget context_boundaries context_estimate context_reclaim context_replace context_update context_report context_append_plan context_session token_usage token_usage_json token_usage_partial token_usage_limits sse_multilingual ollama_tags_order llama_models_order model_list model_context context_policy provider_capabilities public_api} {
     test native-$name {Native C regression executable} -body {
-        exec [file join $root build test_$name]
+        exec [file join $builddir test_$name]
         set ok 1
     } -result 1
 }
 test native-chat-request-multiturn {Preserve ordinary multilingual conversation turns} -body {
-    exec [file join $root build test_chat_request_multiturn]
+    exec [file join $builddir test_chat_request_multiturn]
     set ok 1
 } -result 1
 test native-provider-result-lifecycle {Repeated calls reset result and measured usage} -body {
-    exec [file join $root build test_provider_result_lifecycle]
+    exec [file join $builddir test_provider_result_lifecycle]
     set ok 1
 } -result 1
 test native-provider-dispatch-matrix {Only the selected supported adapter callback executes} -body {
-    exec [file join $root build test_provider_dispatch_matrix]
+    exec [file join $builddir test_provider_dispatch_matrix]
     set ok 1
 } -result 1
 test native-provider-adapter-config {Actual adapters preserve borrowed configuration and reject absent endpoints} -body {
-    exec [file join $root build test_provider_adapter_config]
+    exec [file join $builddir test_provider_adapter_config]
     set ok 1
 } -result 1
 test native-model-list-refresh {Replace a displayed model list only after a completed local decode} -body {
-    exec [file join $root build test_model_list_refresh]
+    exec [file join $builddir test_model_list_refresh]
     set ok 1
 } -result 1
 test native-token-usage-summary {Aggregate successful completion counts without treating missing measurements as zeros} -body {
-    exec [file join $root build test_token_usage_summary]
+    exec [file join $builddir test_token_usage_summary]
     set ok 1
 } -result 1
 test native-context-calibration {Use comparable measured input samples to calibrate prospective token estimates} -body {
-    exec [file join $root build test_context_calibration]
+    exec [file join $builddir test_context_calibration]
     set ok 1
 } -result 1
 test native-context-prompt-size {Count text bytes and messages by role without counting JSON encoding} -body {
-    exec [file join $root build test_context_prompt_size]
+    exec [file join $builddir test_context_prompt_size]
     set ok 1
 } -result 1
 test native-token-usage-summary-merge {Combine separate completion periods preserving independent measurement coverage} -body {
-    exec [file join $root build test_token_usage_summary_merge]
+    exec [file join $builddir test_token_usage_summary_merge]
     set ok 1
 } -result 1
 set failed $::tcltest::numTests(Failed)

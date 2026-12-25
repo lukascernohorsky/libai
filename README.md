@@ -25,6 +25,20 @@ use `pkg install curl pkgconf tcl86` and
 Choose an installation prefix writable by the installing user; a system
 prefix may require installation privileges. The build itself does not.
 
+The default object, archive and test executable directory is `build`.
+Use an independent designated output directory for builds with different
+compilers or flags, for example:
+
+    make BUILD_DIR=../libai-debug CFLAGS="-O0 -g" check
+    make BUILD_DIR=../libai-debug install DESTDIR="$PWD/stage" PREFIX=/usr/local
+
+Use the same `BUILD_DIR` for install and for installed consumer checks.
+With a fixed directory, clean before changing compiler or compilation
+flags. Use simple directory paths without spaces or shell metacharacters
+for make targets. `make BUILD_DIR=../libai-debug clean` removes only the
+known generated archive, objects and test executables; an unrelated file
+in that directory is not removed.
+
 To verify an installation without writing to the system prefix, stage it
 in a new directory and compile a consumer against the installed headers
 and archive:
@@ -50,6 +64,15 @@ consumer. Run either supported make implementation:
 
     tclsh ci/run.tcl --make=make --stage="$PWD/stage"
     tclsh ci/run.tcl --make=bmake --stage="$PWD/stage-bmake"
+
+The optional `--build-dir` selects a distinct directory for all steps,
+including the Tcl test wrapper and both installed consumer builds:
+
+    tclsh ci/run.tcl --make=bmake --build-dir=../libai-bsd-build --stage="$PWD/stage-bmake"
+
+Relative build directory arguments to the Tcl runner are interpreted
+relative to the repository. When invoking only the Tcl test wrapper on
+an existing independent build, set `LIBAI_BUILD_DIR` to that directory.
 
 When Tcl is versioned, set `TCLSH=tclsh8.6` in the environment and invoke
 `tclsh8.6 ci/run.tcl` so both the make and Tcl-driven checks use it.
