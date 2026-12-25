@@ -122,6 +122,17 @@ to record replacement usage and an optional newly observed runtime together.
 A zero runtime argument means the completion had no new runtime information;
 use the separate runtime observation function to explicitly clear it.
 
+For a separate cumulative session counter, initialize a
+`libai_usage_summary` to zero and call `libai_usage_summary_add()` once
+per successful completion. The input/output sums include only reported
+measurements, including measured zeros; the corresponding measured
+completion counts show coverage independently. Use
+`libai_usage_summary_complete()` to obtain complete totals for those
+fields measured in every completion. Partial sums can still be displayed
+with their coverage (e.g. "output: 25 measured tokens, 2 of 3 completions").
+No total is inferred for an unreported field. Starting an independent
+accounting period uses a new zeroed summary. These totals count all
+recorded requests and must not be used as the current context size.
 
 A consumer with an existing llama.cpp/OpenAI-compatible model-list response
 can pass its JSON to `libai_llama_models_decode()` without making a request.

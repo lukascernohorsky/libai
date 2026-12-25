@@ -14,4 +14,63 @@ static inline int libai_usage_total(libai_token_usage u,size_t *total)
     *total=u.input+u.output;
     return 0;
 }
+
+#define LIBAI_HAVE_USAGE_SUMMARY 1
+/* Caller-owned aggregate of successful completions, initially all zero.
+ * The token sums cover only measured fields; missing counts are not zeros.
+ * The measured-completion counts describe coverage independently per field.
+ * This is cumulative accounting, not an estimate of active context size. */
+typedef struct {
+    size_t completions;
+    size_t input_measured,output_measured;
+    size_t input_tokens,output_tokens;
+} libai_usage_summary;
+
+/* Call exactly once per successful completion. A measured zero increases
+ * coverage; an unknown field adds neither coverage nor tokens. An addition
+ * that cannot be represented leaves the entire summary unchanged. */
+static inline int libai_usage_summary_add(libai_usage_summary *summary,
+    libai_token_usage usage)
+{
+    if (!summary || summary->completions==SIZE_MAX ||
+        summary->input_measured>summary->completions ||
+        summary->output_measured>summary->completions) return -1;
+    if ((usage.known & LIBAI_USAGE_INPUT) &&
+        usage.input>SIZE_MAX-summary->input_tokens) return -1;
+    if ((usage.known & LIBAI_USAGE_OUTPUT) &&
+        usage.output>SIZE_MAX-summary->output_tokens) return -1;
+    ++summary->completions;
+    if (usage.known & LIBAI_USAGE_INPUT) {
+        ++summary->input_measured;
+        summary->input_tokens+=usage.input;
+    }
+    if (usage.known & LIBAI_USAGE_OUTPUT) {
+        ++summary->output_measured;
+        summary->output_tokens+=usage.output;
+    }
+    return 0;
+}
+
+/* Publish complete cumulative totals only for fields known on every
+ * recorded completion. No completions means no measurement. For partially
+ * measured totals the caller may display the measured sum and coverage
+ * directly from the summary, labelling the sum accordingly. */
+static inline int libai_usage_summary_complete(const libai_usage_summary *summary,
+    libai_token_usage *out)
+{
+    if (!out) return -1;
+    *out=(libai_token_usage){0};
+    if (!summary || summary->input_measured>summary->completions ||
+        summary->output_measured>summary->completions) return -1;
+    if (!summary->completions) return 0;
+    if (summary->input_measured==summary->completions) {
+        out->known|=LIBAI_USAGE_INPUT;
+        out->input=summary->input_tokens;
+    }
+    if (summary->output_measured==summary->completions) {
+        out->known|=LIBAI_USAGE_OUTPUT;
+        out->output=summary->output_tokens;
+    }
+    return 0;
+}
 #endif
