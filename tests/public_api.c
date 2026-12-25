@@ -24,6 +24,7 @@
 #error Missing public API feature declarations
 #endif
 #include <string.h>
+#include <stdio.h>
 
 static int model_sink(ide_provider_event event,ide_provider_text text,void *arg)
 {
@@ -36,8 +37,19 @@ int main(void)
 {
     ide_provider_request req = {0};
     req.operation = IDE_PROVIDER_CHAT;
-    if (LIBAI_API_VERSION_MAJOR != 0 || LIBAI_API_VERSION_MINOR != 1 || LIBAI_API_VERSION_PATCH != 0)
+    char version[48];
+    int version_len=snprintf(version,sizeof version,"%u.%u.%u",
+        (unsigned)LIBAI_API_VERSION_MAJOR,(unsigned)LIBAI_API_VERSION_MINOR,
+        (unsigned)LIBAI_API_VERSION_PATCH);
+    if (version_len<0 || (size_t)version_len>=sizeof version ||
+        strcmp(version,LIBAI_API_VERSION_STRING))
         return 1;
+#ifdef LIBAI_TEST_PKGCONFIG_VERSION
+    if (strcmp(LIBAI_TEST_PKGCONFIG_VERSION,LIBAI_API_VERSION_STRING)) {
+        fprintf(stderr,"Installed pkg-config API version does not match the header\n");
+        return 1;
+    }
+#endif
     if (req.operation != IDE_PROVIDER_CHAT)
         return 1;
     libai_context_budget budget = {1024, 256, 128};

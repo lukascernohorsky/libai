@@ -7,7 +7,15 @@ PREFIX ?= /usr/local
 BUILD_DIR ?= build
 OBJECTS = $(BUILD_DIR)/http.o $(BUILD_DIR)/provider.o $(BUILD_DIR)/chat_request.o $(BUILD_DIR)/json.o $(BUILD_DIR)/ndjson.o $(BUILD_DIR)/sse.o $(BUILD_DIR)/ollama_json.o $(BUILD_DIR)/ollama_request.o $(BUILD_DIR)/ollama_tags.o $(BUILD_DIR)/llama_json.o $(BUILD_DIR)/llama_provider.o
 HEADERS = src/*.h Makefile
-all: $(BUILD_DIR)/libai.a
+all: $(BUILD_DIR)/libai.a $(BUILD_DIR)/libai.pc
+
+# Version metadata derives from the same public header seen by consumers.
+$(BUILD_DIR)/libai.pc: libai.pc.in src/version.h tools/api-version.awk Makefile
+	mkdir -p "$(BUILD_DIR)"
+	@set -e; version=$$(awk -f tools/api-version.awk src/version.h) || { \
+	  echo "Invalid libai API version definitions" >&2; exit 1; }; \
+	  sed "s/@LIBAI_VERSION@/$$version/" libai.pc.in > "$@.tmp"; \
+	  mv "$@.tmp" "$@"
 
 $(BUILD_DIR)/libai.a: $(OBJECTS)
 	rm -f "$@"
@@ -68,7 +76,7 @@ check: all
 install: all
 	mkdir -p "$(DESTDIR)$(PREFIX)/lib/pkgconfig" "$(DESTDIR)$(PREFIX)/include/libai"
 	cp "$(BUILD_DIR)/libai.a" "$(DESTDIR)$(PREFIX)/lib"/
-	cp libai.pc "$(DESTDIR)$(PREFIX)/lib/pkgconfig"/
+	cp "$(BUILD_DIR)/libai.pc" "$(DESTDIR)$(PREFIX)/lib/pkgconfig"/
 	cp src/*.h "$(DESTDIR)$(PREFIX)/include/libai"/
 
 # A staged consumer must not get its headers or archive from the source tree.
@@ -104,8 +112,8 @@ check-pkgconfig:
 	  includedir=$$($(PKG_CONFIG) --variable=includedir libai); \
 	  test "$$(cd "$$libdir" && pwd -P)" = "$$(cd "$$pcdir/.." && pwd -P)"; \
 	  test "$$(cd "$$includedir" && pwd -P)" = "$$(cd "$$pcdir/../../include" && pwd -P)"; \
-	  test "$$($(PKG_CONFIG) --modversion libai)" = "0.1.0"; \
-	  $(CC) $(CPPFLAGS) $(CFLAGS) -std=c17 -DLIBAI_TEST_INSTALLED_HEADERS `$(PKG_CONFIG) --cflags libai` tests/public_api.c $(LDFLAGS) `$(PKG_CONFIG) --libs libai` -UNDEBUG -o "$(BUILD_DIR)/test_pkgconfig_public_api"; \
+	  version=$$($(PKG_CONFIG) --modversion libai); test -n "$$version"; \
+	  $(CC) $(CPPFLAGS) $(CFLAGS) -std=c17 -DLIBAI_TEST_INSTALLED_HEADERS "-DLIBAI_TEST_PKGCONFIG_VERSION=\"$$version\"" `$(PKG_CONFIG) --cflags libai` tests/public_api.c $(LDFLAGS) `$(PKG_CONFIG) --libs libai` -UNDEBUG -o "$(BUILD_DIR)/test_pkgconfig_public_api"; \
 	  "$(BUILD_DIR)/test_pkgconfig_public_api"; \
 	  echo "PASS pkg-config installed public consumer"
 
@@ -114,6 +122,6 @@ clean:
 	@set -e; for src in tests/*.c; do \
 	  name=`basename "$$src" .c`; rm -f "$(BUILD_DIR)/test_$$name"; \
 	done
-	rm -f $(OBJECTS) "$(BUILD_DIR)/libai.a" "$(BUILD_DIR)/test_installed_public_api" "$(BUILD_DIR)/test_pkgconfig_public_api"
+	rm -f $(OBJECTS) "$(BUILD_DIR)/libai.a" "$(BUILD_DIR)/libai.pc" "$(BUILD_DIR)/libai.pc.tmp" "$(BUILD_DIR)/test_installed_public_api" "$(BUILD_DIR)/test_pkgconfig_public_api"
 	@rmdir "$(BUILD_DIR)" 2>/dev/null || :
 .PHONY: all check clean install check-installed check-installed-headers check-pkgconfig

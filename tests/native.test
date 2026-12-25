@@ -80,6 +80,18 @@ test native-freebsd-kernel-userland-policy {Both the running kernel and userland
     }
     set actual
 } -result {1 1 1 1 0 0 0 0 0 0}
+test native-api-version-metadata {Generate metadata version from literal public definitions, not a fixed version} -body {
+    set extractor [file join $root tools api-version.awk]
+    set definitions {#define LIBAI_API_VERSION_MAJOR 2
+#define LIBAI_API_VERSION_MINOR 12
+#define LIBAI_API_VERSION_PATCH 3}
+    set version [exec awk -f $extractor << $definitions]
+    set incorrect [string map {PATCH\ 3 PATCH\ unknown} $definitions]
+    set rejected [catch {exec awk -f $extractor << $incorrect}]
+    set duplicate "$definitions\n#define LIBAI_API_VERSION_PATCH 4"
+    set rejected_duplicate [catch {exec awk -f $extractor << $duplicate}]
+    list $version $rejected $rejected_duplicate
+} -result {2.12.3 1 1}
 test native-qualification-rejects-skips {An invocation selecting no qualification cases must exit nonzero} -body {
     set status [catch {
         exec [info nameofexecutable] [file join $root tests native.test] -match __libai_no_such_qualification_case__ 2>@1
