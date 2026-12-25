@@ -259,6 +259,28 @@ static inline int libai_model_list_sorted_indices(const libai_model_list *list,
     return 0;
 }
 
+#define LIBAI_HAVE_MODEL_LIST_MAPPED_ROW 1
+/* Locate the original advertised index in a caller-owned row map returned
+ * by filter_indices or sorted_indices. Return 1 when visible, 0 when hidden,
+ * or -1 on invalid input. row is SIZE_MAX unless found. The map must have
+ * been built for the current list; refresh invalidates existing maps.
+ * This neither re-runs the filter nor changes the selected model. */
+static inline int libai_model_list_mapped_row(const libai_model_list *list,
+    const size_t *indices,size_t count,size_t index,size_t *row)
+{
+    if (!row) return -1;
+    *row=SIZE_MAX;
+    if (!list || index>=list->count || count>list->count ||
+        (!indices && count)) return -1;
+    size_t found=SIZE_MAX;
+    for (size_t i=0;i<count;++i) {
+        if (indices[i]>=list->count) return -1;
+        if (indices[i]==index && found==SIZE_MAX) found=i;
+    }
+    *row=found;
+    return found==SIZE_MAX?0:1;
+}
+
 #define LIBAI_HAVE_MODEL_LIST_SELECTION 1
 typedef enum {
     LIBAI_MODEL_SELECTION_NONE,

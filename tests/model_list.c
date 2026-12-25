@@ -73,8 +73,17 @@ int main(void)
     /* Sort only the row map, not the provider-owned ordering or duplicates. */
     CHECK(!libai_model_list_sorted_indices(&list,(ide_provider_text){0},mapped,4,&mapping_count) &&
         mapping_count==3 && mapped[0]==1 && mapped[1]==0 && mapped[2]==2 && mapped[3]==99);
+    CHECK(libai_model_list_mapped_row(&list,mapped,mapping_count,0,&visible)==1 && visible==1);
+    CHECK(libai_model_list_mapped_row(&list,mapped,mapping_count,1,&visible)==1 && visible==0);
+    CHECK(libai_model_list_mapped_row(&list,mapped,mapping_count,2,&visible)==1 && visible==2);
     CHECK(!libai_model_list_sorted_indices(&list,(ide_provider_text){"latest",6},mapped,4,&mapping_count) &&
         mapping_count==2 && mapped[0]==0 && mapped[1]==2);
+    CHECK(libai_model_list_mapped_row(&list,mapped,mapping_count,2,&visible)==1 && visible==1);
+    CHECK(libai_model_list_mapped_row(&list,mapped,mapping_count,1,&visible)==0 && visible==SIZE_MAX);
+    CHECK(libai_model_list_mapped_row(&list,NULL,0,1,&visible)==0 && visible==SIZE_MAX);
+    CHECK(libai_model_list_mapped_row(&list,mapped,mapping_count,3,&visible)==-1 && visible==SIZE_MAX);
+    CHECK(libai_model_list_mapped_row(&list,NULL,1,1,&visible)==-1 && visible==SIZE_MAX);
+    CHECK(libai_model_list_mapped_row(NULL,mapped,mapping_count,0,&visible)==-1 && visible==SIZE_MAX);
     CHECK(libai_model_list_sorted_indices(&list,(ide_provider_text){0},NULL,0,&mapping_count)==1 && mapping_count==3);
     CHECK(libai_model_list_sorted_indices(&list,(ide_provider_text){0},mapped,1,&mapping_count)==1 &&
         mapping_count==3 && mapped[0]==0 && mapped[1]==2);
@@ -134,6 +143,8 @@ int main(void)
     CHECK(libai_llama_models_decode(sorting,sizeof sorting-1,libai_model_list_sink,&list)==IDE_PROVIDER_OK);
     CHECK(!libai_model_list_sorted_indices(&list,(ide_provider_text){0},mapped,4,&mapping_count) &&
         mapping_count==4 && mapped[0]==2 && mapped[1]==1 && mapped[2]==3 && mapped[3]==0);
+    CHECK(libai_model_list_mapped_row(&list,mapped,mapping_count,3,&visible)==1 && visible==2);
+    CHECK(libai_model_list_mapped_row(&list,mapped,mapping_count,1,&visible)==1 && visible==1);
     CHECK(libai_model_list_sorted_indices(NULL,(ide_provider_text){0},mapped,4,&mapping_count)==-1 && !mapping_count);
 
     /* A caller-sized exact-fit store includes the terminating NUL. One
