@@ -2,6 +2,8 @@
 package require tcltest 2
 namespace import ::tcltest::test
 set root [file dirname [file dirname [file normalize [info script]]]]
+source [file join $root ci freebsd-release.tcl]
+::libai_ci::require_freebsd_release
 set builddir [file join $root build]
 if {[info exists env(LIBAI_BUILD_DIR)]} {
     set builddir [file normalize [file join $root $env(LIBAI_BUILD_DIR)]]
@@ -48,6 +50,36 @@ test native-token-usage-summary-merge {Combine separate completion periods prese
     exec [file join $builddir test_token_usage_summary_merge]
     set ok 1
 } -result 1
+test native-freebsd-release-policy {Minimum FreeBSD userland release with numeric comparison and patch levels} -body {
+    set actual {}
+    foreach release {
+        14.3-RELEASE 15.0-RELEASE-p9 15.1-RELEASE 15.1-RELEASE-p99
+        15.2-RELEASE 15.2-RELEASE-p1 15.3-RELEASE-p7 15.10-RELEASE
+        16.0-RELEASE 16.1-RELEASE-p2 15.2-STABLE 16.0-CURRENT
+        15.2-BETA1 15.2-RC1 15.2 15.2-RELEASE-extra
+    } {
+        lappend actual [::libai_ci::freebsd_release_supported $release]
+    }
+    set actual
+} -result {0 0 0 0 1 1 1 1 1 1 0 0 0 0 0 0}
+test native-freebsd-kernel-userland-policy {Both the running kernel and userland must meet the release minimum} -body {
+    set actual {}
+    foreach {kernel userland} {
+        15.2-RELEASE 15.2-RELEASE
+        15.2-RELEASE-p1 15.2-RELEASE-p8
+        15.3-RELEASE 15.2-RELEASE-p1
+        15.2-RELEASE-p1 16.0-RELEASE
+        15.2-RELEASE 15.1-RELEASE-p99
+        15.1-RELEASE-p99 15.2-RELEASE
+        15.3-RELEASE 15.2-STABLE
+        16.0-CURRENT 15.2-RELEASE
+        15.2-RELEASE {}
+        {} 16.0-RELEASE
+    } {
+        lappend actual [::libai_ci::freebsd_releases_supported $kernel $userland]
+    }
+    set actual
+} -result {1 1 1 1 0 0 0 0 0 0}
 set failed $::tcltest::numTests(Failed)
 ::tcltest::cleanupTests
 exit [expr {$failed != 0}]
