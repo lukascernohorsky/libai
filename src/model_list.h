@@ -204,6 +204,31 @@ static inline int libai_model_list_filter_index(const libai_model_list *list,
     return result;
 }
 
+#define LIBAI_HAVE_MODEL_LIST_FILTER_INDICES 1
+/* Build a caller-owned visible-row map in provider order, with duplicate
+ * IDs retained as separate original indices. required counts entries.
+ * Return 0 on success, 1 for insufficient capacity (indices unchanged),
+ * or -1 on invalid input. NULL indices with zero capacity is a size
+ * query; an empty result needs no storage. The buffers must be disjoint
+ * and the list/query must stay unchanged throughout this operation. */
+static inline int libai_model_list_filter_indices(const libai_model_list *list,
+    ide_provider_text query,size_t *indices,size_t capacity,size_t *required)
+{
+    if (!required) return -1;
+    *required=0;
+    if ((!indices && capacity) ||
+        libai_model_list_filter_count(list,query,required)) return -1;
+    if (capacity<*required) return 1;
+    if (!*required) return 0;
+    size_t start=0,match,count=0;
+    int result;
+    while ((result=libai_model_list_search(list,query,start,&match))==1) {
+        indices[count++]=match;
+        start=match+1;
+    }
+    return result;
+}
+
 #define LIBAI_HAVE_MODEL_LIST_SELECTION 1
 typedef enum {
     LIBAI_MODEL_SELECTION_NONE,
