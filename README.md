@@ -175,3 +175,11 @@ selection in caller-owned storage independent of the list. A size query
 including NUL; an insufficient buffer also returns 1 without modifying it.
 After a successful copy, the saved ID can restore the exact selection even if
 the provider advertises the same model at a different index.
+
+For a model picker with a filter field, `libai_model_list_search()` scans
+existing IDs for a case-sensitive byte substring, starting at an inclusive
+index. An empty query matches every row. It returns 1 for a match, 0 when
+exhausted or -1 for invalid arguments. Continue from the matching index
+plus one to retain server order and duplicate rows. UTF-8 bytes are matched
+verbatim; locale-aware folding or display labels belong to the interface.
+No selection is changed and no provider request is made.

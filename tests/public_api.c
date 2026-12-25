@@ -106,5 +106,8 @@ int main(void)
     if (libai_model_list_copy_id(&model_list,selected.index,saved_id,sizeof saved_id,&saved_bytes) ||
         saved_bytes!=6 || strcmp(saved_id,"local"))
         return 9;
+    size_t match=0;
+    if (libai_model_list_search(&model_list,(ide_provider_text){"oca",3},0,&match)!=1 || match!=0)
+        return 10;
     return ide_provider_result_message(IDE_PROVIDER_OK) == NULL;
 }
