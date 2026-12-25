@@ -36,8 +36,11 @@ proc inventory {archive} {
     if {[llength $symbols] == 0} {error "No defined global symbols: $archive"}
     return [lsort $symbols]
 }
-proc verify {prefix libdir incdir} {
+proc verify {prefix libdir incdir docdir} {
     global root version
+    set license [file join $prefix $docdir LICENSE]
+    if {![file isfile $license] || [contents $license] ne [contents [file join $root LICENSE]]} {error "Missing or changed license at $prefix"}
+    puts "PASS byte-identical license at $prefix"
     set headerdir [file join $prefix $incdir libai]
     set expected [lsort [glob -tails -directory [file join $root src] *.h]]
     set actual [lsort [glob -tails -directory $headerdir *.h]]
@@ -63,11 +66,12 @@ foreach make {gmake bmake} {
     run $make BUILD_DIR=$build all
     run $make BUILD_DIR=$build install DESTDIR=$stage PREFIX=/opt/libai
     set prefix [file join $stage opt libai]
-    set symbols [verify $prefix lib include]
+    set symbols [verify $prefix lib include share/doc/libai]
     if {$reference eq {}} {set reference $symbols} elseif {$symbols ne $reference} {error "GNU make and bmake archive symbols differ"}
     set moved [file join $work relocated-$make]
     file rename $prefix $moved
     if {[file exists $prefix]} {error "Old prefix unexpectedly remains: $prefix"}
+    if {[verify $moved lib include share/doc/libai] ne $reference} {error "Relocated make package differs"}
     consume $moved $build lib include
 }
 # One CMake build with unusual *relative* layout; direct and DESTDIR installs
@@ -76,7 +80,14 @@ set build [file join $work build-cmake]
 set configured [file join $work cmake-original]
 set libdir lib/target
 set incdir headers
-run cmake -S . -B $build -DBUILD_TESTING=OFF -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=$configured -DCMAKE_INSTALL_LIBDIR=$libdir -DCMAKE_INSTALL_INCLUDEDIR=$incdir
+set docdir share/docs/libai
+# Absolute or escaping document destinations cannot preserve the package.
+foreach invalid {/outside ../outside} {
+    set bad [file join $work bad-[string map {/ _ . _} $invalid]]
+    if {![catch {exec cmake -S . -B $bad -DCMAKE_INSTALL_DOCDIR=$invalid 2>@1} output] ||
+        ![string match {*CMAKE_INSTALL_DOCDIR must be a nonempty relative path*} $output]} {error "Invalid docdir accepted or failed for wrong reason: $output"}
+}
+run cmake -S . -B $build -DBUILD_TESTING=OFF -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=$configured -DCMAKE_INSTALL_LIBDIR=$libdir -DCMAKE_INSTALL_INCLUDEDIR=$incdir -DCMAKE_INSTALL_DOCDIR=$docdir
 run cmake --build $build --config Release
 run cmake --install $build --config Release
 if {[info exists env(DESTDIR)]} {set oldDest $env(DESTDIR)}
@@ -87,10 +98,11 @@ try {run cmake --install $build --config Release --prefix /opt/libai} finally {
     if {[info exists oldDest]} {set env(DESTDIR) $oldDest} else {unset env(DESTDIR)}
 }
 foreach {label prefix} [list direct $configured staged [file join $stage opt libai]] {
-    if {[verify $prefix $libdir $incdir] ne $reference} {error "CMake $label archive symbols differ from make"}
+    if {[verify $prefix $libdir $incdir $docdir] ne $reference} {error "CMake $label archive symbols differ from make"}
     set moved [file join $work relocated-cmake-$label]
     file rename $prefix $moved
     if {[file exists $prefix]} {error "Old prefix unexpectedly remains: $prefix"}
+    if {[verify $moved $libdir $incdir $docdir] ne $reference} {error "Relocated CMake package differs"}
     consume $moved [file join $work checks-$label] $libdir $incdir
     set consumer [file join $work consumer-$label]
     set package [file join $moved $libdir cmake libai]

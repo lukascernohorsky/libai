@@ -102,10 +102,11 @@ install:
 	@if test -z "$(DESTDIR)"; then $(MAKE) all; fi
 	@test -f "$(BUILD_DIR)/libai.a" && test -f "$(BUILD_DIR)/libai.pc" || { \
 	  echo "Build the library before staging an installation" >&2; exit 1; }
-	mkdir -p "$(DESTDIR)$(PREFIX)/lib/pkgconfig" "$(DESTDIR)$(PREFIX)/include/libai"
+	mkdir -p "$(DESTDIR)$(PREFIX)/lib/pkgconfig" "$(DESTDIR)$(PREFIX)/include/libai" "$(DESTDIR)$(PREFIX)/share/doc/libai"
 	cp "$(BUILD_DIR)/libai.a" "$(DESTDIR)$(PREFIX)/lib"/
 	cp "$(BUILD_DIR)/libai.pc" "$(DESTDIR)$(PREFIX)/lib/pkgconfig"/
 	cp src/*.h "$(DESTDIR)$(PREFIX)/include/libai"/
+	cp LICENSE "$(DESTDIR)$(PREFIX)/share/doc/libai/LICENSE"
 
 # A staged consumer must not get its headers or archive from the source tree.
 # Do not pass DESTDIR here: BSD make treats it as a compiler sysroot.

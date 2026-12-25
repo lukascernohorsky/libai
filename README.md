@@ -170,7 +170,8 @@ installed package and the public API:
     cmake --build ../libai-consumer
     ctest --test-dir ../libai-consumer --output-on-failure --no-tests=error
 
-Relative `CMAKE_INSTALL_LIBDIR` and `CMAKE_INSTALL_INCLUDEDIR` may be
+Relative `CMAKE_INSTALL_LIBDIR`, `CMAKE_INSTALL_INCLUDEDIR`, and
+`CMAKE_INSTALL_DOCDIR` may be
 overridden when configuring an installation. For a nonstandard package
 directory, explicitly set `libai_DIR` to the installed
 `<libdir>/cmake/libai` directory. Absolute/out-of-prefix destinations
@@ -179,7 +180,9 @@ The generated pkg-config file is installed at `<libdir>/pkgconfig/libai.pc`;
 its relative prefix adjusts to the chosen directory layout. Moving the
 complete install tree to another writable prefix preserves both metadata
 formats. The plain make installation continues to use `lib` and `include`
-and supplies pkg-config metadata.
+and supplies pkg-config metadata. Both installation methods distribute the
+unchanged Apache-2.0 LICENSE under `share/doc/libai/LICENSE` by default;
+CMake uses its configured relative documentation directory.
 
 The Native make CI runs the package comparison once in its existing GNU lane (no extra runner).
 For local qualification of the three equivalent package build systems,
@@ -192,7 +195,8 @@ POSIX nm/awk, a native C compiler and system libcurl development files.
 On FreeBSD the native release gate also applies. Choose a new writable
 work directory without whitespace and unset DESTDIR; prior build/install
 stages are not touched. The test compares defined global archive symbol
-names/types (including multiplicity), all installed header bytes and API
+names/types (including multiplicity), the installed license before and after
+relocation, all installed header bytes and API
 version across GNU make, bmake, and CMake. It actually moves four packages
 (GNU make, bmake, and CMake direct and DESTDIR installs) before compiling
 and running independent installed-header/archive and pkg-config consumers.

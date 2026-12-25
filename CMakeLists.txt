@@ -43,7 +43,7 @@ target_include_directories(libai PUBLIC
 
 # Relative destinations keep both package descriptions relocatable. Compute
 # pcfiledir's path back to the prefix even for a nested/multiarch libdir.
-foreach(dir CMAKE_INSTALL_LIBDIR CMAKE_INSTALL_INCLUDEDIR)
+foreach(dir CMAKE_INSTALL_LIBDIR CMAKE_INSTALL_INCLUDEDIR CMAKE_INSTALL_DOCDIR)
   if(IS_ABSOLUTE "${${dir}}" OR "${${dir}}" STREQUAL "" OR
       "${${dir}}" MATCHES "(^|/)\\.\\.(/|$)")
     message(FATAL_ERROR "${dir} must be a nonempty relative path within the install prefix")
@@ -64,6 +64,7 @@ write_basic_package_version_file("${CMAKE_CURRENT_BINARY_DIR}/libaiConfigVersion
   VERSION "${PROJECT_VERSION}" COMPATIBILITY ExactVersion)
 install(TARGETS libai EXPORT libaiTargets ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}")
 install(FILES ${headers} DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/libai")
+install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/LICENSE" DESTINATION "${CMAKE_INSTALL_DOCDIR}")
 install(FILES "${CMAKE_CURRENT_BINARY_DIR}/libai.pc"
   DESTINATION "${CMAKE_INSTALL_LIBDIR}/pkgconfig")
 install(EXPORT libaiTargets NAMESPACE libai:: DESTINATION "${package_dir}")
