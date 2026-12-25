@@ -29,5 +29,6 @@ if {$stage ne {}} {
         if {![file isfile [file join $stage usr local $path]]} {error "Missing installed artifact: $path"}
     }
     run $make BUILD_DIR=$builddir check-installed INSTALLED_PREFIX=[file join $stage usr local]
+    run $make BUILD_DIR=$builddir check-installed-headers INSTALLED_PREFIX=[file join $stage usr local]
     run $make BUILD_DIR=$builddir check-pkgconfig INSTALLED_PREFIX=[file join $stage usr local]
 }

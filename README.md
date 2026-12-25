@@ -45,12 +45,18 @@ and archive:
 
     make install DESTDIR="$PWD/stage" PREFIX=/usr/local
     make check-installed INSTALLED_PREFIX="$PWD/stage/usr/local"
+    make check-installed-headers INSTALLED_PREFIX="$PWD/stage/usr/local"
     make check-pkgconfig INSTALLED_PREFIX="$PWD/stage/usr/local"
 
 The installed consumer check includes the generation, context-session,
 model-list and cumulative usage APIs and makes no provider requests. Use
 `INSTALLED_PREFIX` for the consumer so BSD make does not interpret
 `DESTDIR` as a compiler sysroot.
+
+The independent installed-header check verifies that every distributed
+C header is present and compiles as the first include in a C17 translation
+unit, included twice. It checks header self-containment and include guards
+without adding a source-tree include path or linking a provider.
 
 The install includes [libai.pc](libai.pc) under `lib/pkgconfig`. Its
 prefix is relative to the installed metadata location, so a staged or
@@ -59,8 +65,9 @@ or the staging path. The pkg-config test independently discovers that
 installed package and compiles and executes the same public consumer.
 
 The portable CI entry point runs all C test executables, the Tcl test
-wrapper, installs into the supplied staging directory and checks an installed
-consumer. Run either supported make implementation:
+wrapper, installs into the supplied staging directory and checks each
+installed header and both installed consumer builds. Run either supported
+make implementation:
 
     tclsh ci/run.tcl --make=make --stage="$PWD/stage"
     tclsh ci/run.tcl --make=bmake --stage="$PWD/stage-bmake"
