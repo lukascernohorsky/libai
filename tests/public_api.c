@@ -109,5 +109,9 @@ int main(void)
     size_t match=0;
     if (libai_model_list_search(&model_list,(ide_provider_text){"oca",3},0,&match)!=1 || match!=0)
         return 10;
+    size_t rows=0;
+    if (libai_model_list_filter_count(&model_list,(ide_provider_text){"oca",3},&rows) || rows!=1 ||
+        libai_model_list_filter_row(&model_list,(ide_provider_text){"oca",3},0,&match)!=1 || match!=0)
+        return 11;
     return ide_provider_result_message(IDE_PROVIDER_OK) == NULL;
 }

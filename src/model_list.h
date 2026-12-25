@@ -145,6 +145,43 @@ static inline int libai_model_list_search(const libai_model_list *list,
     return 0;
 }
 
+#define LIBAI_HAVE_MODEL_LIST_FILTER_ROWS 1
+/* Count visible rows for the same filter as search. Duplicate IDs count
+ * separately. On success return 0; invalid arguments return -1. */
+static inline int libai_model_list_filter_count(const libai_model_list *list,
+    ide_provider_text query,size_t *rows)
+{
+    if (!rows) return -1;
+    *rows=0;
+    size_t start=0,match,count=0;
+    int result;
+    while ((result=libai_model_list_search(list,query,start,&match))==1) {
+        ++count;
+        start=match+1;
+    }
+    if (result<0) return -1;
+    *rows=count;
+    return 0;
+}
+
+/* Translate a zero-based visible row into the original advertised index.
+ * Return 1 when present, 0 when beyond the filtered rows or -1 on invalid
+ * input; index is SIZE_MAX unless found. No selection is changed. */
+static inline int libai_model_list_filter_row(const libai_model_list *list,
+    ide_provider_text query,size_t row,size_t *index)
+{
+    if (!index) return -1;
+    *index=SIZE_MAX;
+    size_t start=0,match;
+    int result;
+    while ((result=libai_model_list_search(list,query,start,&match))==1) {
+        if (!row) { *index=match; return 1; }
+        --row;
+        start=match+1;
+    }
+    return result;
+}
+
 #define LIBAI_HAVE_MODEL_LIST_SELECTION 1
 typedef enum {
     LIBAI_MODEL_SELECTION_NONE,
