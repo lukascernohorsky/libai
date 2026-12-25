@@ -129,5 +129,13 @@ int main(void)
         row!=0 || strcmp(selected.id.data,"local")) return 16;
     if (libai_model_list_unique_map(&model_list,mapping,&mapping_count) ||
         mapping_count!=1 || mapping[0]!=0) return 17;
+    char spare_storage[16];
+    libai_model_list_entry spare_entries[1];
+    libai_model_list spare=libai_model_list_begin(spare_storage,sizeof spare_storage,spare_entries,1);
+    if (libai_model_list_refresh(&model_list,&spare,libai_llama_models_decode,
+        models,sizeof models-1) || model_list.text!=spare_storage ||
+        model_list.count!=1 || spare.text!=model_storage || spare.count ||
+        libai_model_list_get(&model_list,0,&model_id) || strcmp(model_id.data,"local"))
+        return 18;
     return ide_provider_result_message(IDE_PROVIDER_OK) == NULL;
 }

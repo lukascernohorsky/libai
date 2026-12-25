@@ -80,6 +80,42 @@ static inline int libai_model_list_get(const libai_model_list *list,
     *out=(ide_provider_text){list->text+entry.offset,entry.length};
     return 0;
 }
+#define LIBAI_HAVE_MODEL_LIST_REFRESH 1
+typedef ide_provider_result (*libai_model_list_decoder)(const char *,size_t,
+    ide_provider_sink,void *);
+/* Refresh from an already received response using an independent spare
+ * list. Both lists must have been initialized with begin; their buffers
+ * (and the response) must be disjoint. The spare's contents are discarded.
+ * The decoder may be either of the built-in offline model-list decoders.
+ * On success the lists exchange storage and only the new current list is
+ * populated; earlier current views/maps expire. If decoding fails, current
+ * and its views/maps stay unchanged and the spare is empty for another try.
+ * Invalid helper arguments leave both lists unchanged.
+ * No provider request, allocation by this helper, or selection fallback. */
+static inline ide_provider_result libai_model_list_refresh(
+    libai_model_list *current,libai_model_list *spare,
+    libai_model_list_decoder decode,const char *response,size_t length)
+{
+    if (!current || !spare || current==spare || !decode || !response ||
+        (!current->text && current->text_capacity) ||
+        (!current->entries && current->entry_capacity) ||
+        (!spare->text && spare->text_capacity) ||
+        (!spare->entries && spare->entry_capacity) ||
+        (current->text && current->text==spare->text) ||
+        (current->entries && current->entries==spare->entries))
+        return IDE_PROVIDER_INVALID;
+    libai_model_list_reset(spare);
+    ide_provider_result result=decode(response,length,libai_model_list_sink,spare);
+    if (result!=IDE_PROVIDER_OK) {
+        libai_model_list_reset(spare);
+        return result;
+    }
+    libai_model_list previous=*current;
+    *current=*spare;
+    *spare=previous;
+    libai_model_list_reset(spare);
+    return IDE_PROVIDER_OK;
+}
 #define LIBAI_HAVE_MODEL_LIST_COPY_ID 1
 /* Copy an ID into independent caller storage before refreshing the list.
  * required includes the NUL terminator. Return 0 on success, 1 if storage
