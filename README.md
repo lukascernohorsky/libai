@@ -154,6 +154,19 @@ budget above, adding an estimated 16,000 input tokens would require reclaiming
 nor modifies conversation history. The caller still owns input measurement
 and token estimation.
 
+For applications showing conversation composition or preparing calibration
+samples, `libai_context_measure_prompt()` counts the content lengths of
+an already assembled array of `ide_provider_message` records. The
+`libai_context_prompt_size` result includes the total message and byte
+counts and the breakdown for system, user and assistant messages.
+Empty messages contribute to the message count but not bytes. UTF-8
+content is counted in bytes (not characters), excluding terminators,
+JSON escaping and framing, provider role metadata and the model ID.
+No provider request is made and content is not changed. This does not
+validate provider acceptance, measure actual context usage or infer
+tokens per role. The measured total byte count can be saved before a
+completion and paired with its observed input tokens afterward.
+
 For an optional local heuristic, `libai_context_calibration` combines
 multiple comparable text-byte counts and measured input-token counts.
 Initialize it to zero for a model and prompt format; reset it after either

@@ -150,5 +150,16 @@ int main(void)
         libai_context_calibration_observe(&calibration,200,(libai_token_usage){80,0,LIBAI_USAGE_INPUT})!=1 ||
         libai_context_calibration_estimate(&calibration,100,&tokens) || tokens!=35)
         return 20;
+    const ide_provider_message prompt[]={
+        {IDE_PROVIDER_SYSTEM,{"Help",4}},
+        {IDE_PROVIDER_USER,{"Hi",2}},
+        {IDE_PROVIDER_ASSISTANT,{"",0}}
+    };
+    libai_context_prompt_size prompt_size;
+    if (libai_context_measure_prompt(prompt,3,&prompt_size) ||
+        prompt_size.messages!=3 || prompt_size.text_bytes!=6 ||
+        prompt_size.system_bytes!=4 || prompt_size.user_bytes!=2 ||
+        prompt_size.assistant_messages!=1 || prompt_size.assistant_bytes!=0)
+        return 21;
     return ide_provider_result_message(IDE_PROVIDER_OK) == NULL;
 }
