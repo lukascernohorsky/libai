@@ -154,6 +154,22 @@ budget above, adding an estimated 16,000 input tokens would require reclaiming
 nor modifies conversation history. The caller still owns input measurement
 and token estimation.
 
+For an optional local heuristic, `libai_context_calibration` combines
+multiple comparable text-byte counts and measured input-token counts.
+Initialize it to zero for a model and prompt format; reset it after either
+changes. Call `libai_context_calibration_observe()` with the byte count
+corresponding to a reported input measurement. It returns 1 for an accepted
+sample, 0 if no input measurement or no text is available, or -1 if the
+counts cannot be represented. Output tokens are ignored. Measured zero
+input is retained, not treated as missing.
+`libai_context_calibration_estimate()` uses the summed tokens/bytes ratio
+and rounds up the result. For example, 25 tokens in 100 bytes and 80 tokens
+in 200 bytes give an estimated 35 tokens per 100 bytes. Unavailable
+calibration or unrepresentable intermediate arithmetic returns -1,
+with no silent fallback. This is not
+a tokenizer or guaranteed upper bound, and must not substitute for measured
+active-context usage.
+
 
 A consumer can maintain these observations across requests using
 `libai_context_session_begin()`, `libai_context_session_request_runtime()`,
