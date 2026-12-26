@@ -140,8 +140,8 @@ foreach header $expected {
 puts "PASS removed generated header, preserved unrelated file and exact remaining header inventory"
 # Reproduce CMake's live-header/stale-archive installation mismatch.
 # Check the actual installation command, not just generated metadata.
-proc staleInstall {build destination pattern} {
-    if {![catch {exec cmake --install $build --config Release --prefix $destination 2>@1} output] ||
+proc staleInstall {build destination pattern {configuration Release}} {
+    if {![catch {exec cmake --install $build --config $configuration --prefix $destination 2>@1} output] ||
         ![string match $pattern $output]} {
         error "Stale installation accepted or failed for wrong reason: $output"
     }
@@ -260,6 +260,111 @@ set removedStage [file join $work freshness-removed]
 run cmake --install $fixtureBuild --config Release --prefix $removedStage
 if {[file exists [file join $removedStage include libai temporary_fixture.h]]} {error "Removed header was installed"}
 puts "PASS CMake source header membership changes require rebuild before staging"
+# A change to effective CMake compiler configuration must not qualify a
+# prior archive just because the sources and archive bytes are unchanged.
+set configBuild [file join $work compile-configuration-build]
+set releaseStage [file join $work compile-release]
+run cmake -S . -B $configBuild -DBUILD_TESTING=OFF -DCMAKE_BUILD_TYPE=Release
+run cmake --build $configBuild --config Release
+run cmake --install $configBuild --config Release --prefix $releaseStage
+set releaseArchive [contents [file join $configBuild libai.a]]
+set releaseReceipt [contents [file join $configBuild libai.a.inputs]]
+set releaseConfig [contents [file join $configBuild libai-compile-Release.txt]]
+set releasePC [contents [file join $releaseStage lib pkgconfig libai.pc]]
+run cmake -S . -B $configBuild -DCMAKE_BUILD_TYPE=Debug
+if {[contents [file join $configBuild libai.a]] ne $releaseArchive ||
+    [contents [file join $configBuild libai.a.inputs]] ne $releaseReceipt} {
+    error "Configure-only unexpectedly changed archive or receipt"
+}
+set refused [file join $work compile-refused]
+staleInstall $configBuild $releaseStage {*archive is stale*} Debug
+staleInstall $configBuild $refused {*archive is stale*} Debug
+set env(DESTDIR) $refused
+try {staleInstall $configBuild /opt/libai {*archive is stale*} Debug} finally {unset env(DESTDIR)}
+if {[file exists $refused] ||
+    [contents [file join $releaseStage lib libai.a]] ne $releaseArchive ||
+    [contents [file join $releaseStage lib pkgconfig libai.pc]] ne $releasePC} {
+    error "Rejected configuration modified a prefix"
+}
+# Even the exact prior generated compile file cannot bless the old archive.
+set debugConfig [file join $configBuild libai-compile-Debug.txt]
+set time [file mtime $debugConfig]
+set fd [open $debugConfig wb]; puts -nonewline $fd $releaseConfig; close $fd
+file mtime $debugConfig $time
+staleInstall $configBuild $refused {*compile configuration is stale*} Debug
+file delete -- $debugConfig
+staleInstall $configBuild $refused {*compile configuration missing*} Debug
+if {[file exists $refused]} {error "Invalid generated compile file changed staging"}
+run cmake -S . -B $configBuild -DCMAKE_BUILD_TYPE=Debug
+run cmake --build $configBuild --config Debug
+set debugStage [file join $work compile-debug]
+run cmake --install $configBuild --config Debug --prefix $debugStage
+if {[contents [file join $configBuild libai.a.inputs]] eq $releaseReceipt ||
+    [contents [file join $debugStage lib libai.a]] ne [contents [file join $configBuild libai.a]]} {
+    error "Debug archive or receipt did not refresh"
+}
+puts "PASS CMake actual Release-to-Debug reconfigure rejects prior archive, receipt and old/missing configuration file; rebuild repairs"
+# A flag change within the same configuration must also invalidate the
+# archive; preserve the real configured C flags and append an inert define.
+if {![regexp -line {^CMAKE_C_FLAGS:STRING=(.*)$} [contents [file join $configBuild CMakeCache.txt]] -> cflags]} {error "Missing configured C flags"}
+set debugReceipt [contents [file join $configBuild libai.a.inputs]]
+run cmake -S . -B $configBuild "-DCMAKE_C_FLAGS=$cflags -DLIBAI_CONFIG_FIXTURE=1"
+staleInstall $configBuild $refused {*archive is stale*} Debug
+run cmake --build $configBuild --config Debug
+if {[contents [file join $configBuild libai.a.inputs]] eq $debugReceipt} {error "Flag-only rebuild did not refresh receipt"}
+run cmake --install $configBuild --config Debug --prefix $debugStage
+set archiveBytes [contents [file join $configBuild libai.a]]
+set receiptBytes [contents [file join $configBuild libai.a.inputs]]
+set configBytes [contents $debugConfig]
+set archiveTime [file mtime [file join $configBuild libai.a]]
+set receiptTime [file mtime [file join $configBuild libai.a.inputs]]
+# Layout-only changes regenerate metadata but must neither invalidate nor
+# rebuild the library's compile configuration.
+run cmake -S . -B $configBuild -DCMAKE_INSTALL_LIBDIR=lib/target -DCMAKE_INSTALL_INCLUDEDIR=headers
+set layoutStage [file join $work compile-layout]
+run cmake --install $configBuild --config Debug --prefix $layoutStage
+run cmake --build $configBuild --config Debug
+if {[contents [file join $layoutStage lib target libai.a]] ne $archiveBytes ||
+    [contents [file join $configBuild libai.a.inputs]] ne $receiptBytes ||
+    [contents $debugConfig] ne $configBytes ||
+    [file mtime [file join $configBuild libai.a]] != $archiveTime ||
+    [file mtime [file join $configBuild libai.a.inputs]] != $receiptTime} {
+    error "Layout-only reconfiguration changed compile configuration or rebuilt archive"
+}
+puts "PASS CMake same-config flag change requires rebuild; layout-only reconfigure installs without archive rebuild"
+# A real multi-configuration generator maintains independent archive
+# receipts. Hosted qualification requires Ninja; local users may skip it.
+if {[auto_execok ninja] ne {}} {
+    set multi [file join $work compile-multi]
+    run cmake -S . -B $multi -G {Ninja Multi-Config} -DBUILD_TESTING=OFF
+    foreach configuration {Release Debug} {
+        run cmake --build $multi --config $configuration
+        run cmake --install $multi --config $configuration --prefix [file join $work multi-$configuration]
+    }
+    set releaseReceipt [contents [file join $multi Release libai.a.inputs]]
+    set releaseConfig [contents [file join $multi libai-compile-Release.txt]]
+    set debugReceipt [contents [file join $multi Debug libai.a.inputs]]
+    if {$releaseReceipt eq $debugReceipt} {error "Multi-config receipt collision"}
+    if {![regexp -line {^CMAKE_C_FLAGS_DEBUG:STRING=(.*)$} [contents [file join $multi CMakeCache.txt]] -> debugFlags]} {error "Missing multi-config Debug flags"}
+    run cmake -S . -B $multi "-DCMAKE_C_FLAGS_DEBUG=$debugFlags -DLIBAI_CONFIG_FIXTURE=2"
+    run cmake --install $multi --config Release --prefix [file join $work multi-release-existing]
+    staleInstall $multi $refused {*archive is stale*} Debug
+    if {[file exists $refused] || [contents [file join $multi Release libai.a.inputs]] ne $releaseReceipt ||
+        [contents [file join $multi libai-compile-Release.txt]] ne $releaseConfig} {
+        error "Debug reconfigure changed Release configuration or staging"
+    }
+    run cmake --build $multi --config Debug
+    run cmake --install $multi --config Debug --prefix [file join $work multi-debug-rebuilt]
+    if {[contents [file join $multi Debug libai.a.inputs]] eq $debugReceipt ||
+        [contents [file join $multi Release libai.a.inputs]] ne $releaseReceipt} {
+        error "Multi-config rebuild did not isolate receipts"
+    }
+    puts "PASS CMake Ninja Multi-Config independently qualifies Debug and Release archives"
+} elseif {[info exists env(LIBAI_REQUIRE_MULTI_CONFIG)] && $env(LIBAI_REQUIRE_MULTI_CONFIG) eq "1"} {
+    error "Ninja Multi-Config qualification requires ninja"
+} else {
+    puts "SKIP CMake Ninja Multi-Config: ninja unavailable"
+}
 run cmake -S . -B $build -DBUILD_TESTING=OFF -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=$configured -DCMAKE_INSTALL_LIBDIR=$libdir -DCMAKE_INSTALL_INCLUDEDIR=$incdir -DCMAKE_INSTALL_DOCDIR=$docdir
 run cmake --build $build --config Release
 run cmake --install $build --config Release

@@ -31,12 +31,13 @@ jobs:
           tclsh ci/build-config-smoke.tcl ${{ matrix.make }} "$RUNNER_TEMP/config-qualification" 2>&1 | tee config-ci.log
       - name: Install CMake package qualification tools
         if: matrix.make == 'make'
-        run: sudo apt-get install -y cmake
+        run: sudo apt-get install -y cmake ninja-build
       - name: Compare and consume four relocated packages
         if: matrix.make == 'make'
         shell: bash
         env:
           CFLAGS: -O2 -Wall -Wextra -Wpedantic -Werror
+          LIBAI_REQUIRE_MULTI_CONFIG: '1'
         run: |
           set -o pipefail
           tclsh ci/package-smoke.tcl "$RUNNER_TEMP/package-qualification" 2>&1 | tee package-ci.log
