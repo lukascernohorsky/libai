@@ -529,3 +529,10 @@ necessary. Rebuild maps and restore an independently saved ID after a
 successful refresh. This is purely an offline operation.
 
 CMake regenerates the build-tree namespaced public-header copies on reconfigure. The generated inventory removes obsolete managed header copies after a source header disappears, preserving unrelated files in the build directory. The package qualification tests this against a separate source copy. Installed header contents, API and runtime dependencies are unchanged.
+
+The installed pkg-config consumer test now preserves escaped argument
+boundaries with Tcl rather than expanding compiler flags as unquoted shell
+words. All four package qualification layouts are physically moved to a
+prefix containing a space; the explicit archive, public headers,
+pkg-config discovery and CMake consumers must still work. Tcl is used only
+for test qualification, not as a library installation/runtime dependency.
