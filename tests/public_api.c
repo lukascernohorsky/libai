@@ -190,5 +190,13 @@ int main(void)
         summary.output_measured!=2 || summary.output_tokens!=7 ||
         separate.completions!=1)
         return 22;
+    libai_usage_summary invalid={1,0,1,7,5};
+    cumulative=(libai_token_usage){99,99,3};
+    if (libai_usage_summary_valid(&invalid) ||
+        libai_usage_summary_add(&invalid,(libai_token_usage){2,3,3})!=-1 ||
+        libai_usage_summary_complete(&invalid,&cumulative)!=-1 ||
+        cumulative.known || cumulative.input || cumulative.output ||
+        invalid.completions!=1 || invalid.input_measured || invalid.input_tokens!=7)
+        return 23;
     return ide_provider_result_message(IDE_PROVIDER_OK) == NULL;
 }

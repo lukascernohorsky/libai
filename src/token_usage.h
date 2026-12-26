@@ -26,15 +26,23 @@ typedef struct {
     size_t input_tokens,output_tokens;
 } libai_usage_summary;
 
+/* Restored or caller-provided periods obey the same invariant as
+ * periods built by add(): tokens require at least one measurement. */
+static inline int libai_usage_summary_valid(const libai_usage_summary *summary)
+{
+    return summary && summary->input_measured<=summary->completions &&
+        summary->output_measured<=summary->completions &&
+        (summary->input_measured || !summary->input_tokens) &&
+        (summary->output_measured || !summary->output_tokens);
+}
+
 /* Call exactly once per successful completion. A measured zero increases
  * coverage; an unknown field adds neither coverage nor tokens. An addition
  * that cannot be represented leaves the entire summary unchanged. */
 static inline int libai_usage_summary_add(libai_usage_summary *summary,
     libai_token_usage usage)
 {
-    if (!summary || summary->completions==SIZE_MAX ||
-        summary->input_measured>summary->completions ||
-        summary->output_measured>summary->completions) return -1;
+    if (!libai_usage_summary_valid(summary) || summary->completions==SIZE_MAX) return -1;
     if ((usage.known & LIBAI_USAGE_INPUT) &&
         usage.input>SIZE_MAX-summary->input_tokens) return -1;
     if ((usage.known & LIBAI_USAGE_OUTPUT) &&
@@ -60,8 +68,7 @@ static inline int libai_usage_summary_complete(const libai_usage_summary *summar
 {
     if (!out) return -1;
     *out=(libai_token_usage){0};
-    if (!summary || summary->input_measured>summary->completions ||
-        summary->output_measured>summary->completions) return -1;
+    if (!libai_usage_summary_valid(summary)) return -1;
     if (!summary->completions) return 0;
     if (summary->input_measured==summary->completions) {
         out->known|=LIBAI_USAGE_INPUT;
@@ -84,15 +91,8 @@ static inline int libai_usage_summary_complete(const libai_usage_summary *summar
 static inline int libai_usage_summary_merge(libai_usage_summary *destination,
     const libai_usage_summary *source)
 {
-    if (!destination || !source || destination==source ||
-        destination->input_measured>destination->completions ||
-        destination->output_measured>destination->completions ||
-        source->input_measured>source->completions ||
-        source->output_measured>source->completions ||
-        (!destination->input_measured && destination->input_tokens) ||
-        (!destination->output_measured && destination->output_tokens) ||
-        (!source->input_measured && source->input_tokens) ||
-        (!source->output_measured && source->output_tokens) ||
+    if (!libai_usage_summary_valid(destination) || !libai_usage_summary_valid(source) ||
+        destination==source ||
         source->completions>SIZE_MAX-destination->completions ||
         source->input_tokens>SIZE_MAX-destination->input_tokens ||
         source->output_tokens>SIZE_MAX-destination->output_tokens)
