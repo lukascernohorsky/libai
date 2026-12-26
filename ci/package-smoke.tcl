@@ -87,6 +87,11 @@ foreach invalid {/outside ../outside} {
     if {![catch {exec cmake -S . -B $bad -DCMAKE_INSTALL_DOCDIR=$invalid 2>@1} output] ||
         ![string match {*CMAKE_INSTALL_DOCDIR must be a nonempty relative path*} $output]} {error "Invalid docdir accepted or failed for wrong reason: $output"}
 }
+foreach invalid {/outside ../outside} {
+    set bad [file join $work bad-override-[string map {/ _ . _} $invalid]]
+    if {![catch {exec cmake -S . -B $bad -DLIBAI_INSTALL_DOCDIR=$invalid 2>@1} output] ||
+        ![string match {*LIBAI_INSTALL_DOCDIR must be a nonempty relative path*} $output]} {error "Invalid libai docdir override accepted or failed for wrong reason: $output"}
+}
 # Exercise real CMake reconfiguration on an isolated source copy.
 # Removing a synthetic public header must remove its generated copy,
 # not unrelated files in the build-tree include directory.
@@ -179,18 +184,41 @@ if {![catch {exec cmake -S tests/cmake-build-consumer -B $crossReject -DCMAKE_SY
 puts "PASS embedded cross-model build and explicit native-test rejection (no target execution)"
 
 # Parent projects can request the actual libai package and native test
-# targets explicitly. Build only the consumer; no native network tests.
+# targets explicitly. Both the parent and dependency own tests with the
+# same base names; run only the selected ordinary non-network tests.
 set optIn [file join $work embedded-opt-in]
 set optInInstall [file join $work embedded-opt-in-install]
-run cmake -S tests/cmake-build-consumer -B $optIn -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON -DLIBAI_BUILD_TESTING=ON -DLIBAI_EXPECT_DEPENDENCY_TESTS=ON -DLIBAI_INSTALL=ON -DCMAKE_INSTALL_LIBDIR=lib -DCMAKE_INSTALL_INCLUDEDIR=include -DCMAKE_INSTALL_DOCDIR=share/doc/libai -DLIBAI_EXPECTED_VERSION=$version
-run cmake --build $optIn --config Release --target libai_build_consumer
+run cmake -S tests/cmake-build-consumer -B $optIn -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON -DLIBAI_BUILD_TESTING=ON -DLIBAI_EXPECT_DEPENDENCY_TESTS=ON -DLIBAI_INSTALL=ON -DCMAKE_INSTALL_LIBDIR=lib -DCMAKE_INSTALL_INCLUDEDIR=include -DLIBAI_EXPECTED_VERSION=$version
+run cmake --build $optIn --config Release --target libai_build_consumer test_json test_public_api libai_test_json libai_test_public_api
+set selection {^(native-json|native-public_api|libai-native-json|libai-native-public_api|build-tree-public-api)$}
+set selected [exec ctest --test-dir $optIn -C Release -N -R $selection 2>@1]
+if {![regexp {Total Tests: 5([^0-9]|$)} $selected]} {
+    error "Expected five independent parent and libai tests: $selected"
+}
+run ctest --test-dir $optIn -C Release -R $selection --output-on-failure --no-tests=error
+set fullList [exec ctest --test-dir $optIn -C Release -N 2>@1]
+if {![string match {*libai-native-tcl*} $fullList]} {
+    error "Namespaced native Tcl test registration missing"
+}
 run cmake --install $optIn --config Release --prefix $optInInstall
 if {[verify $optInInstall lib include share/doc/libai] ne $reference ||
     ![file isfile [file join $optInInstall lib cmake libai libaiConfig.cmake]] ||
-    ![file isfile [file join $optInInstall share libai-embedding-test parent-install.txt]]} {
-    error "Explicit embedded package opt-in differs"
+    ![file isfile [file join $optInInstall share libai-embedding-test parent-install.txt]] ||
+    [contents [file join $optInInstall share doc libai_build_tree_consumer LICENSE]] ne "parent license marker\n"} {
+    error "Explicit embedded package opt-in or parent LICENSE differs"
 }
 puts "PASS explicit embedded native-test and package opt-in"
+puts "PASS parent/dependency test namespace and separate LICENSE files"
+# An explicit libai documentation location is independent of the parent's.
+set overrideInstall [file join $work embedded-override-install]
+run cmake -S tests/cmake-build-consumer -B $optIn -DLIBAI_INSTALL_DOCDIR=share/licences/libai
+run cmake --install $optIn --config Release --prefix $overrideInstall
+if {[verify $overrideInstall lib include share/licences/libai] ne $reference ||
+    [file exists [file join $overrideInstall share doc libai LICENSE]] ||
+    [contents [file join $overrideInstall share doc libai_build_tree_consumer LICENSE]] ne "parent license marker\n"} {
+    error "Explicit libai documentation destination not isolated"
+}
+puts "PASS explicit embedded libai documentation directory override"
 
 # Legacy standalone BUILD_TESTING remains a live switch in AUTO mode.
 # Reconfiguring OFF must remove old CTest registrations, not merely stop
