@@ -129,6 +129,8 @@ if(LIBAI_INSTALL)
     ${libai_input_files} "${CMAKE_CURRENT_SOURCE_DIR}/libai.pc.in"
     "${CMAKE_CURRENT_SOURCE_DIR}/LICENSE")
   target_compile_definitions(libai PRIVATE "LIBAI_BUILD_INPUTS=${libai_input_fingerprint}")
+  include(cmake/CompileConfiguration.cmake)
+  libai_configure_compile_receipt(libai libai_compile_receipt libai_compile_identity)
   configure_file(cmake/BuildInputs.cmake "${CMAKE_CURRENT_BINARY_DIR}/libai-build-inputs.cmake" COPYONLY)
   set(libai_input_checker "${CMAKE_CURRENT_BINARY_DIR}/libai-build-inputs.cmake")
   add_custom_command(TARGET libai POST_BUILD
@@ -136,6 +138,8 @@ if(LIBAI_INSTALL)
       "-DLIBAI_CHECK_ROOT=${CMAKE_CURRENT_SOURCE_DIR}"
       "-DLIBAI_CHECK_EXPECTED=${libai_input_fingerprint}"
       "-DLIBAI_CHECK_ARCHIVE=$<TARGET_FILE:libai>"
+      "-DLIBAI_CHECK_CONFIGURATION=${libai_compile_receipt}"
+      "-DLIBAI_CHECK_CONFIGURATION_EXPECTED=${libai_compile_identity}"
       -DLIBAI_RECORD_BUILD=ON -P "${libai_input_checker}"
     VERBATIM)
   # Bind the three generated package files to this actual configuration.
@@ -153,6 +157,8 @@ if(LIBAI_INSTALL)
 set(LIBAI_CHECK_ROOT [==[${CMAKE_CURRENT_SOURCE_DIR}]==])
 set(LIBAI_CHECK_EXPECTED ${libai_input_fingerprint})
 set(LIBAI_CHECK_ARCHIVE [==[$<TARGET_FILE:libai>]==])
+set(LIBAI_CHECK_CONFIGURATION [==[${libai_compile_receipt}]==])
+set(LIBAI_CHECK_CONFIGURATION_EXPECTED ${libai_compile_identity})
 set(LIBAI_RECORD_BUILD OFF)
 include([==[${libai_input_checker}]==])
 ${libai_metadata_checks}libai_check_installed_headers([==[${CMAKE_CURRENT_SOURCE_DIR}]==] \"\$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}/${CMAKE_INSTALL_INCLUDEDIR}/libai\")")
