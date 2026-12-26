@@ -146,3 +146,9 @@ foreach {label prefix} [list direct $configured staged [file join $stage opt lib
     run ctest --test-dir $consumer -C Release --output-on-failure --no-tests=error
 }
 puts "PASS all four relocated packages; [llength $reference] matching defined global archive symbols"
+# Independent build-tree consumer with no installed libai package path.
+set treeConsumer [file join $work build-tree-consumer]
+run cmake -S tests/cmake-build-consumer -B $treeConsumer -DCMAKE_BUILD_TYPE=Release -DLIBAI_EXPECTED_VERSION=$version
+run cmake --build $treeConsumer --config Release
+run ctest --test-dir $treeConsumer -C Release --output-on-failure --no-tests=error
+puts "PASS build-tree consumer using public libai::libai target"

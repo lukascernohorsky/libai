@@ -536,3 +536,9 @@ words. All four package qualification layouts are physically moved to a
 prefix containing a space; the explicit archive, public headers,
 pkg-config discovery and CMake consumers must still work. Tcl is used only
 for test qualification, not as a library installation/runtime dependency.
+
+The package qualification also builds an independent CMake project
+using `add_subdirectory` and only the public `libai::libai` target,
+checking namespaced headers, header version and linked API behavior.
+It does not rely on an installed libai package or add a runtime
+dependency.
