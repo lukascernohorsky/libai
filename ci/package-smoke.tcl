@@ -105,13 +105,13 @@ set added [file join $fixture src temporary_fixture.h]
 set fd [open $added w]
 puts $fd {#define LIBAI_FIXTURE_VALUE 42}
 close $fd
-run cmake -S $fixture -B $fixtureBuild -DBUILD_TESTING=OFF
+run cmake -S $fixture -B $fixtureBuild -DBUILD_TESTING=OFF -DCMAKE_BUILD_TYPE=Release
 set generated [file join $fixtureBuild include libai temporary_fixture.h]
 if {[contents $generated] ne [contents $added]} {error "Generated header differs"}
 set unrelated [file join $fixtureBuild include libai unrelated.txt]
 set fd [open $unrelated w]; puts $fd {unrelated fixture}; close $fd
 file delete -- $added
-run cmake -S $fixture -B $fixtureBuild -DBUILD_TESTING=OFF
+run cmake -S $fixture -B $fixtureBuild -DBUILD_TESTING=OFF -DCMAKE_BUILD_TYPE=Release
 if {[file exists $generated] || [contents $unrelated] ne "unrelated fixture\n"} {
     error "Generated header cleanup did not preserve the exact scope"
 }
@@ -124,6 +124,70 @@ foreach header $expected {
     }
 }
 puts "PASS removed generated header, preserved unrelated file and exact remaining header inventory"
+# Reproduce CMake's live-header/stale-archive installation mismatch.
+# Check the actual installation command, not just generated metadata.
+proc staleInstall {build destination pattern} {
+    if {![catch {exec cmake --install $build --config Release --prefix $destination 2>@1} output] ||
+        ![string match $pattern $output]} {
+        error "Stale installation accepted or failed for wrong reason: $output"
+    }
+}
+run cmake --build $fixtureBuild --config Release
+set originalStage [file join $work freshness-original]
+run cmake --install $fixtureBuild --config Release --prefix $originalStage
+set fixtureVersion [file join $fixture src version.h]
+set installedVersion [file join $originalStage include libai version.h]
+set installedPC [file join $originalStage lib pkgconfig libai.pc]
+set oldHeader [contents $installedVersion]
+set oldPC [contents $installedPC]
+set oldArchive [contents [file join $originalStage lib libai.a]]
+set mtime [file mtime $fixtureVersion]
+if {![regexp {(?m)^#define LIBAI_API_VERSION_PATCH ([0-9]+)$} $oldHeader -> patch]} {
+    error "Fixture version header does not match expected format"
+}
+set changed [regsub {(?m)^#define LIBAI_API_VERSION_PATCH [0-9]+$} $oldHeader "#define LIBAI_API_VERSION_PATCH [expr {$patch+1}]"]
+set fd [open $fixtureVersion wb]; puts -nonewline $fd $changed; close $fd
+file mtime $fixtureVersion $mtime
+staleInstall $fixtureBuild $originalStage {*build inputs changed*}
+if {[contents $installedVersion] ne $oldHeader || [contents $installedPC] ne $oldPC ||
+    [contents [file join $originalStage lib libai.a]] ne $oldArchive} {
+    error "Rejected installation changed existing package"
+}
+set emptyStage [file join $work freshness-destdir]
+set env(DESTDIR) $emptyStage
+try {
+    staleInstall $fixtureBuild /opt/libai {*build inputs changed*}
+} finally {unset env(DESTDIR)}
+if {[file exists $emptyStage]} {error "Rejected DESTDIR created package files"}
+run cmake -S $fixture -B $fixtureBuild -DBUILD_TESTING=OFF -DCMAKE_BUILD_TYPE=Release
+staleInstall $fixtureBuild $originalStage {*archive is stale*}
+run cmake --build $fixtureBuild --config Release
+set newStage [file join $work freshness-rebuilt]
+run cmake --install $fixtureBuild --config Release --prefix $newStage
+lassign [split $version .] major minor oldpatch
+set newVersion "$major.$minor.[expr {$patch+1}]"
+if {[contents [file join $newStage include libai version.h]] ne $changed ||
+    ![regexp -line {^Version: (.+)$} [contents [file join $newStage lib pkgconfig libai.pc]] -> actualVersion] ||
+    $actualVersion ne $newVersion} {error "Rebuilt CMake package version mismatch"}
+run cmake -S tests/cmake-consumer -B [file join $work freshness-consumer] -DCMAKE_BUILD_TYPE=Release -Dlibai_DIR=[file join $newStage lib cmake libai] -DLIBAI_EXPECTED_PACKAGE_DIR=[file join $newStage lib cmake libai] -DLIBAI_REQUIRED_VERSION=$newVersion
+run cmake --build [file join $work freshness-consumer] --config Release
+run ctest --test-dir [file join $work freshness-consumer] -C Release --output-on-failure --no-tests=error
+puts "PASS CMake same-mtime version change rejects direct/DESTDIR/configure-only staging and rebuilt package version agrees"
+set fd [open $added w]; puts $fd {#define LIBAI_FIXTURE_VALUE 42}; close $fd
+staleInstall $fixtureBuild $newStage {*build inputs changed*}
+run cmake --build $fixtureBuild --config Release
+set addedStage [file join $work freshness-added]
+run cmake --install $fixtureBuild --config Release --prefix $addedStage
+if {[contents [file join $addedStage include libai temporary_fixture.h]] ne [contents $added]} {
+    error "Rebuilt package omitted added header"
+}
+file delete -- $added
+staleInstall $fixtureBuild $addedStage {*build inputs changed*}
+run cmake --build $fixtureBuild --config Release
+set removedStage [file join $work freshness-removed]
+run cmake --install $fixtureBuild --config Release --prefix $removedStage
+if {[file exists [file join $removedStage include libai temporary_fixture.h]]} {error "Removed header was installed"}
+puts "PASS CMake source header membership changes require rebuild before staging"
 run cmake -S . -B $build -DBUILD_TESTING=OFF -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=$configured -DCMAKE_INSTALL_LIBDIR=$libdir -DCMAKE_INSTALL_INCLUDEDIR=$incdir -DCMAKE_INSTALL_DOCDIR=$docdir
 run cmake --build $build --config Release
 run cmake --install $build --config Release
