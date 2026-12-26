@@ -58,7 +58,7 @@ puts "PASS stage copy, missing-build rejection and bounded cleanup"
 # same inputs as its archive even when an edited file retains its mtime.
 set fixture [file join $work source-fixture]
 file mkdir $fixture
-foreach name {Makefile src tools libai.pc.in LICENSE} {
+foreach name {Makefile src tools libai.pc.in LICENSE ci tests} {
     file copy -- [file join $root $name] $fixture
 }
 cd $fixture
@@ -110,9 +110,39 @@ set extra [file join $fixture src temporary_fixture.h]
 set fd [open $extra w]; puts $fd {#define LIBAI_FIXTURE_VALUE 42}; close $fd
 reject_stale_stage [file join $work added-header-stage]
 run_phase added-header -O2 {} 11
+set addedStage [file join $work added-header-stage]
+exec $maker BUILD_DIR=$build install DESTDIR=$addedStage PREFIX=/opt/libai
+set addedPrefix [file join $addedStage opt libai]
+set installedExtra [file join $addedPrefix include libai temporary_fixture.h]
+set marker [file join $addedPrefix include libai keep.txt]
+set fd [open $marker w]; puts $fd keep; close $fd
+set oldAddedArchive [read_bytes [file join $addedPrefix lib libai.a]]
+set oldAddedPC [read_bytes [file join $addedPrefix lib pkgconfig libai.pc]]
+set oldAddedHeader [read_bytes $installedExtra]
+exec $maker BUILD_DIR=$build install DESTDIR=$addedStage PREFIX=/opt/libai
+# Reinstall of the identical header set and ordinary additions are allowed.
+exec $maker BUILD_DIR=$build INSTALLED_PREFIX=$addedPrefix check-installed-headers
 file delete -- $extra
 reject_stale_stage [file join $work removed-header-stage]
 run_phase removed-header -O2 {} 11
+foreach cmd [list [list $maker BUILD_DIR=$build install DESTDIR=$addedStage PREFIX=/opt/libai] \
+                   [list $maker BUILD_DIR=$build install PREFIX=$addedPrefix] \
+                   [list $maker BUILD_DIR=$build INSTALLED_PREFIX=$addedPrefix check-installed-headers]] {
+    if {![catch {exec {*}$cmd 2>@1} output] || ![string match {*Unexpected installed libai header:*temporary_fixture.h*} $output]} {
+        error "Obsolete public header accepted: $output"
+    }
+}
+if {[read_bytes [file join $addedPrefix lib libai.a]] ne $oldAddedArchive ||
+    [read_bytes [file join $addedPrefix lib pkgconfig libai.pc]] ne $oldAddedPC ||
+    [read_bytes $installedExtra] ne $oldAddedHeader || [read_bytes $marker] ne "keep\n"} {
+    error "Rejected upgrade modified the prior package or an unrelated file"
+}
+set cleanStage [file join $work removed-header-stage]
+exec $maker BUILD_DIR=$build install DESTDIR=$cleanStage PREFIX=/opt/libai
+set cleanPrefix [file join $cleanStage opt libai]
+exec $maker BUILD_DIR=$build INSTALLED_PREFIX=$cleanPrefix check-installed-headers
+if {[file exists [file join $cleanPrefix include libai temporary_fixture.h]]} {error "Fresh package retained removed header"}
+puts "PASS Make direct/staged upgrade and installed-header test reject obsolete headers without modifying prior package"
 # A normal direct install rebuilds (rather than treating a prefix as a sysroot).
 set direct [file join $work direct-install]
 exec $maker BUILD_DIR=$build install PREFIX=$direct
@@ -131,9 +161,6 @@ puts "PASS rebuilt version, header membership changes, direct install and freshn
 
 # A deliberately rejecting policy in a disposable copy models a failed
 # host gate. It is not a FreeBSD OS simulation or native qualification.
-foreach name {ci tests} {
-    file copy -- [file join $root $name] $fixture
-}
 set gate [file join $fixture ci freebsd-release.tcl]
 set fd [open $gate a]
 puts $fd {proc ::libai_ci::require_freebsd_release {} {error MODEL_HOST_REJECTED}}

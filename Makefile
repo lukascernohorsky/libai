@@ -120,6 +120,7 @@ install:
 	  if ! test -s "$$stamp" || ! expected=$$(cat "$$stamp") || \
 	    ! test "$$actual" = "$$expected"; then \
 	    echo "Build inputs changed or are unrecorded; run make all without DESTDIR before staging" >&2; exit 1; fi
+	sh tools/check-installed-header-inventory.sh install "$(DESTDIR)$(PREFIX)/include/libai"
 	mkdir -p "$(DESTDIR)$(PREFIX)/lib/pkgconfig" "$(DESTDIR)$(PREFIX)/include/libai" "$(DESTDIR)$(PREFIX)/share/doc/libai"
 	cp "$(BUILD_DIR)/libai.a" "$(DESTDIR)$(PREFIX)/lib"/
 	cp "$(BUILD_DIR)/libai.pc" "$(DESTDIR)$(PREFIX)/lib/pkgconfig"/
@@ -140,6 +141,7 @@ check-installed:
 check-installed-headers:
 	$(TCLSH) ci/check-native-host.tcl
 	test -n "$(INSTALLED_PREFIX)"
+	sh tools/check-installed-header-inventory.sh verify "$(INSTALLED_PREFIX)/$(INSTALLED_INCLUDEDIR)/libai"
 	@set -e; for src in src/*.h; do \
 	  name=`basename "$$src"`; test -f "$(INSTALLED_PREFIX)/$(INSTALLED_INCLUDEDIR)/libai/$$name"; \
 	  printf '#include <libai/%s>\n#include <libai/%s>\nint main(void) { return 0; }\n' "$$name" "$$name" | \
