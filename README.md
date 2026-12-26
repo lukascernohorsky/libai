@@ -132,6 +132,12 @@ with the same public headers and version as the make build.
     cmake --build ../libai-cmake
     cmake --install ../libai-cmake --prefix "$PWD/stage-cmake-direct"
 
+CMake installation first checks the built archive against its source-input
+receipt. If sources, public headers or package metadata change, configure
+and build again before installing (including DESTDIR). Reconfiguring alone
+does not qualify an older archive. The receipt is local build metadata,
+not a package signature, and is not installed.
+
 The standard install layout is selected by CMake's GNUInstallDirs module.
 For a staged POSIX installation use an explicitly configured prefix
 and apply DESTDIR only to the installation command:

@@ -117,6 +117,35 @@ if(LIBAI_INSTALL)
     INSTALL_DESTINATION "${package_dir}")
   write_basic_package_version_file("${CMAKE_CURRENT_BINARY_DIR}/libaiConfigVersion.cmake"
     VERSION "${PROJECT_VERSION}" COMPATIBILITY ExactVersion)
+  # Never stage live headers with an archive built from older source inputs.
+  # The private definition forces a real rebuild even for a reconfigure
+  # after an edit whose timestamp was preserved.
+  include(cmake/BuildInputs.cmake)
+  libai_build_inputs("${CMAKE_CURRENT_SOURCE_DIR}" libai_input_fingerprint)
+  file(GLOB libai_input_files CONFIGURE_DEPENDS
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/*.c" "${CMAKE_CURRENT_SOURCE_DIR}/src/*.h"
+    "${CMAKE_CURRENT_SOURCE_DIR}/cmake/*.cmake" "${CMAKE_CURRENT_SOURCE_DIR}/cmake/*.in")
+  set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+    ${libai_input_files} "${CMAKE_CURRENT_SOURCE_DIR}/libai.pc.in"
+    "${CMAKE_CURRENT_SOURCE_DIR}/LICENSE")
+  target_compile_definitions(libai PRIVATE "LIBAI_BUILD_INPUTS=${libai_input_fingerprint}")
+  configure_file(cmake/BuildInputs.cmake "${CMAKE_CURRENT_BINARY_DIR}/libai-build-inputs.cmake" COPYONLY)
+  set(libai_input_checker "${CMAKE_CURRENT_BINARY_DIR}/libai-build-inputs.cmake")
+  add_custom_command(TARGET libai POST_BUILD
+    COMMAND "${CMAKE_COMMAND}"
+      "-DLIBAI_CHECK_ROOT=${CMAKE_CURRENT_SOURCE_DIR}"
+      "-DLIBAI_CHECK_EXPECTED=${libai_input_fingerprint}"
+      "-DLIBAI_CHECK_ARCHIVE=$<TARGET_FILE:libai>"
+      -DLIBAI_RECORD_BUILD=ON -P "${libai_input_checker}"
+    VERBATIM)
+  # This is deliberately the first libai installation rule, including for
+  # direct, DESTDIR, embedded opt-in and multi-configuration installations.
+  install(CODE "
+set(LIBAI_CHECK_ROOT [==[${CMAKE_CURRENT_SOURCE_DIR}]==])
+set(LIBAI_CHECK_EXPECTED ${libai_input_fingerprint})
+set(LIBAI_CHECK_ARCHIVE [==[$<TARGET_FILE:libai>]==])
+set(LIBAI_RECORD_BUILD OFF)
+include([==[${libai_input_checker}]==])")
   install(TARGETS libai EXPORT libaiTargets ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}")
   install(FILES ${headers} DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/libai")
   install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/LICENSE" DESTINATION "${libai_docdir}")
