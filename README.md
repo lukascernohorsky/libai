@@ -162,12 +162,19 @@ the parent's `BUILD_TESTING`: only the parent owns its test suite unless
 the embedding project sets `LIBAI_BUILD_TESTING=ON` explicitly. This
 keeps library-only and cross-compilation configurations independent of
 Tcl and dependency test executables.
+When native tests are explicitly enabled in an embedding project, its
+CMake test targets and CTest registrations use `libai_test_*` and
+`libai-native-*` respectively. Standalone names remain unchanged.
 
 `LIBAI_INSTALL` defaults to ON for standalone builds and OFF for embedded
 builds. An embedded project that also distributes the libai package can
 set `LIBAI_INSTALL=ON` before `add_subdirectory` or in its CMake cache.
 With it disabled, libai does not generate or install its package metadata
-and does not constrain the parent's installation layout. If enabled,
+and does not constrain the parent's installation layout. The default
+embedded documentation directory is `${CMAKE_INSTALL_DATAROOTDIR}/doc/libai`
+rather than the parent's `CMAKE_INSTALL_DOCDIR`. Use the namespaced
+`LIBAI_INSTALL_DOCDIR` option for an explicit relative override; standalone
+builds retain their original `CMAKE_INSTALL_DOCDIR` default. If enabled,
 libai's normal relative install destinations and relocation requirements
 apply.
 

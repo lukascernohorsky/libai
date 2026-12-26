@@ -80,11 +80,27 @@ target_include_directories(libai PUBLIC
 # parent project's installation layout unless explicitly requested.
 option(LIBAI_INSTALL "Install the libai archive, headers and package metadata" ${PROJECT_IS_TOP_LEVEL})
 if(LIBAI_INSTALL)
+  # GNUInstallDirs is shared with the parent cache. An embedded library
+  # must not overwrite the parent's documentation or LICENSE.
+  set(LIBAI_INSTALL_DOCDIR "" CACHE STRING "libai documentation directory; empty selects the default")
+  if(NOT LIBAI_INSTALL_DOCDIR STREQUAL "")
+    set(libai_docdir "${LIBAI_INSTALL_DOCDIR}")
+    set(libai_docdir_setting LIBAI_INSTALL_DOCDIR)
+  elseif(PROJECT_IS_TOP_LEVEL)
+    set(libai_docdir "${CMAKE_INSTALL_DOCDIR}")
+    set(libai_docdir_setting CMAKE_INSTALL_DOCDIR)
+  else()
+    set(libai_docdir "${CMAKE_INSTALL_DATAROOTDIR}/doc/libai")
+    set(libai_docdir_setting CMAKE_INSTALL_DATAROOTDIR)
+  endif()
   # Relative destinations keep both package descriptions relocatable. Compute
   # pcfiledir's path back to the prefix even for a nested/multiarch libdir.
-  foreach(dir CMAKE_INSTALL_LIBDIR CMAKE_INSTALL_INCLUDEDIR CMAKE_INSTALL_DOCDIR)
+  foreach(dir CMAKE_INSTALL_LIBDIR CMAKE_INSTALL_INCLUDEDIR libai_docdir)
     if(IS_ABSOLUTE "${${dir}}" OR "${${dir}}" STREQUAL "" OR
         "${${dir}}" MATCHES "(^|/)\\.\\.(/|$)")
+      if(dir STREQUAL "libai_docdir")
+        message(FATAL_ERROR "${libai_docdir_setting} must be a nonempty relative path within the install prefix")
+      endif()
       message(FATAL_ERROR "${dir} must be a nonempty relative path within the install prefix")
     endif()
   endforeach()
@@ -103,7 +119,7 @@ if(LIBAI_INSTALL)
     VERSION "${PROJECT_VERSION}" COMPATIBILITY ExactVersion)
   install(TARGETS libai EXPORT libaiTargets ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}")
   install(FILES ${headers} DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/libai")
-  install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/LICENSE" DESTINATION "${CMAKE_INSTALL_DOCDIR}")
+  install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/LICENSE" DESTINATION "${libai_docdir}")
   install(FILES "${CMAKE_CURRENT_BINARY_DIR}/libai.pc"
     DESTINATION "${CMAKE_INSTALL_LIBDIR}/pkgconfig")
   install(EXPORT libaiTargets NAMESPACE libai:: DESTINATION "${package_dir}")
@@ -150,13 +166,22 @@ if(libai_testing_enabled)
     message(FATAL_ERROR "Native test host qualification failed")
   endif()
   enable_testing()
+  # CMake target names are global to the entire build tree. Preserve
+  # standalone names, but reserve a libai namespace when embedded.
+  set(libai_test_target_prefix "test_")
+  set(libai_test_name_prefix "native-")
+  if(NOT PROJECT_IS_TOP_LEVEL)
+    set(libai_test_target_prefix "libai_test_")
+    set(libai_test_name_prefix "libai-native-")
+  endif()
   file(GLOB test_sources CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/tests/*.c")
   foreach(source IN LISTS test_sources)
     get_filename_component(name "${source}" NAME_WE)
-    set(target "test_${name}")
+    set(target "${libai_test_target_prefix}${name}")
     add_executable("${target}" "${source}")
     target_link_libraries("${target}" PRIVATE libai)
     set_target_properties("${target}" PROPERTIES
+      OUTPUT_NAME "test_${name}"
       RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/native-tests")
     if(MSVC)
       target_compile_options("${target}" PRIVATE /UNDEBUG)
@@ -168,14 +193,14 @@ if(libai_testing_enabled)
         "LIBAI_TEST_PACKAGE_VERSION=\"${PROJECT_VERSION}\"")
     endif()
     if(name MATCHES "^(http|ollama_tags|ollama_chat|ollama_stream|llama_provider)$")
-      add_test(NAME "native-${name}"
+      add_test(NAME "${libai_test_name_prefix}${name}"
         COMMAND "${LIBAI_TCLSH}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/http_fixture.tcl"
                 "$<TARGET_FILE:${target}>")
     else()
-      add_test(NAME "native-${name}" COMMAND "$<TARGET_FILE:${target}>")
+      add_test(NAME "${libai_test_name_prefix}${name}" COMMAND "$<TARGET_FILE:${target}>")
     endif()
   endforeach()
-  add_test(NAME native-tcl COMMAND "${LIBAI_TCLSH}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/native.test")
-  set_tests_properties(native-tcl PROPERTIES ENVIRONMENT
-    "LIBAI_BUILD_DIR=$<TARGET_FILE_DIR:test_public_api>;LIBAI_TEST_CMAKE=${CMAKE_COMMAND}")
+  add_test(NAME "${libai_test_name_prefix}tcl" COMMAND "${LIBAI_TCLSH}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/native.test")
+  set_tests_properties("${libai_test_name_prefix}tcl" PROPERTIES ENVIRONMENT
+    "LIBAI_BUILD_DIR=$<TARGET_FILE_DIR:${libai_test_target_prefix}public_api>;LIBAI_TEST_CMAKE=${CMAKE_COMMAND}")
 endif()
