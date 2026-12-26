@@ -138,6 +138,15 @@ if(LIBAI_INSTALL)
       "-DLIBAI_CHECK_ARCHIVE=$<TARGET_FILE:libai>"
       -DLIBAI_RECORD_BUILD=ON -P "${libai_input_checker}"
     VERBATIM)
+  # Bind the three generated package files to this actual configuration.
+  # Check them before the first installation rule writes any destination.
+  set(libai_metadata_checks "")
+  foreach(name libai.pc libaiConfig.cmake libaiConfigVersion.cmake)
+    set(metadata "${CMAKE_CURRENT_BINARY_DIR}/${name}")
+    file(SHA256 "${metadata}" metadata_digest)
+    string(APPEND libai_metadata_checks
+      "libai_check_package_metadata([==[${metadata}]==] ${metadata_digest})\n")
+  endforeach()
   # This is deliberately the first libai installation rule, including for
   # direct, DESTDIR, embedded opt-in and multi-configuration installations.
   install(CODE "
@@ -146,7 +155,7 @@ set(LIBAI_CHECK_EXPECTED ${libai_input_fingerprint})
 set(LIBAI_CHECK_ARCHIVE [==[$<TARGET_FILE:libai>]==])
 set(LIBAI_RECORD_BUILD OFF)
 include([==[${libai_input_checker}]==])
-libai_check_installed_headers([==[${CMAKE_CURRENT_SOURCE_DIR}]==] \"\$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}/${CMAKE_INSTALL_INCLUDEDIR}/libai\")")
+${libai_metadata_checks}libai_check_installed_headers([==[${CMAKE_CURRENT_SOURCE_DIR}]==] \"\$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}/${CMAKE_INSTALL_INCLUDEDIR}/libai\")")
   install(TARGETS libai EXPORT libaiTargets ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}")
   install(FILES ${headers} DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/libai")
   install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/LICENSE" DESTINATION "${libai_docdir}")

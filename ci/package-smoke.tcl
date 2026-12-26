@@ -187,6 +187,45 @@ run cmake -S tests/cmake-consumer -B [file join $work freshness-consumer] -DCMAK
 run cmake --build [file join $work freshness-consumer] --config Release
 run ctest --test-dir [file join $work freshness-consumer] -C Release --output-on-failure --no-tests=error
 puts "PASS CMake same-mtime version change rejects direct/DESTDIR/configure-only staging and rebuilt package version agrees"
+# Valid package metadata from the previous release or a different
+# install layout must not be mixed with this configuration's archive.
+set oldConfigVersion [contents [file join $originalStage lib cmake libai libaiConfigVersion.cmake]]
+set alternateBuild [file join $work alternate-layout-build]
+run cmake -S $fixture -B $alternateBuild -DBUILD_TESTING=OFF -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_LIBDIR=lib/target
+set alternateConfig [contents [file join $alternateBuild libaiConfig.cmake]]
+set originalNewArchive [contents [file join $newStage lib libai.a]]
+set originalNewPC [contents [file join $newStage lib pkgconfig libai.pc]]
+set originalNewConfig [contents [file join $newStage lib cmake libai libaiConfig.cmake]]
+set originalNewVersion [contents [file join $newStage lib cmake libai libaiConfigVersion.cmake]]
+foreach {name alternate expected} [list libai.pc $oldPC $originalNewPC libaiConfig.cmake $alternateConfig $originalNewConfig libaiConfigVersion.cmake $oldConfigVersion $originalNewVersion] {
+    if {$alternate eq $expected} {error "Unchanged alternate metadata: $name"}
+    set path [file join $fixtureBuild $name]
+    set oldTime [file mtime $path]
+    set fd [open $path wb]; puts -nonewline $fd $alternate; close $fd
+    file mtime $path $oldTime
+    set missing [file join $work "mixed-$name"]
+    staleInstall $fixtureBuild $missing {*package metadata is stale*}
+    staleInstall $fixtureBuild $newStage {*package metadata is stale*}
+    set env(DESTDIR) $missing
+    try {staleInstall $fixtureBuild /opt/libai {*package metadata is stale*}} finally {unset env(DESTDIR)}
+    if {[file exists $missing] || [contents $path] ne $alternate ||
+        [contents [file join $newStage lib libai.a]] ne $originalNewArchive ||
+        [contents [file join $newStage lib pkgconfig libai.pc]] ne $originalNewPC ||
+        [contents [file join $newStage lib cmake libai libaiConfig.cmake]] ne $originalNewConfig ||
+        [contents [file join $newStage lib cmake libai libaiConfigVersion.cmake]] ne $originalNewVersion} {
+        error "Rejected mixed CMake metadata changed staging/build: $name"
+    }
+    run cmake -S $fixture -B $fixtureBuild -DBUILD_TESTING=OFF -DCMAKE_BUILD_TYPE=Release
+    if {[contents $path] ne $expected} {error "Reconfigure did not restore $name"}
+    run cmake --install $fixtureBuild --config Release --prefix $newStage
+}
+file delete -- [file join $fixtureBuild libai.pc]
+set missing [file join $work missing-generated-pc]
+staleInstall $fixtureBuild $missing {*package metadata is missing*}
+if {[file exists $missing]} {error "Missing metadata changed installation"}
+run cmake -S $fixture -B $fixtureBuild -DBUILD_TESTING=OFF -DCMAKE_BUILD_TYPE=Release
+run cmake --install $fixtureBuild --config Release --prefix $newStage
+puts "PASS CMake three alternate generated metadata files and missing metadata rejected; reconfigure repairs"
 set fd [open $added w]; puts $fd {#define LIBAI_FIXTURE_VALUE 42}; close $fd
 staleInstall $fixtureBuild $newStage {*build inputs changed*}
 run cmake --build $fixtureBuild --config Release

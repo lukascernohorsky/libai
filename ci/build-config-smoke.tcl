@@ -37,6 +37,7 @@ set optimized [run_phase initial -O2 {} 11]
 if {[run_phase optimized-noop -O2 {} 0] ne $optimized} {error "No-op modified object bytes"}
 set debug [run_phase debug {-O0 -g} {} 11]
 if {$debug eq $optimized} {error "Debug build reused optimized object bytes"}
+set debugArchive [read_bytes [file join $build libai.a]]
 if {[run_phase debug-noop {-O0 -g} {} 0] ne $debug} {error "No-op modified debug object bytes"}
 run_phase optimized-again -O2 {} 11
 run_phase changed-cppflags -O2 {-DLIBAI_QUALIFICATION_BUILD=1} 11
@@ -106,6 +107,50 @@ if {[read_bytes [file join $prefix include libai version.h]] ne $changed ||
     ![regexp -line {^Version: (.+)$} [read_bytes [file join $prefix lib pkgconfig libai.pc]] -> actualVersion] ||
     $actualVersion ne $currentVersion} {error "Rebuilt stage does not match changed version"}
 run_phase changed-source-noop -O2 {} 0
+# Replacement by a genuine previous-version .pc or debug archive can
+# preserve both source receipt and mtime. Reject before touching a prefix.
+proc reject_output_stage {dest} {
+    global maker build
+    if {![catch {exec $maker BUILD_DIR=$build install DESTDIR=$dest PREFIX=/opt/libai 2>@1} output] ||
+        ![string match {*Build outputs changed or are unrecorded*} $output]} {
+        error "Mixed output stage accepted or wrong diagnostic: $output"
+    }
+}
+set currentArchive [read_bytes [file join $build libai.a]]
+set currentMetadata [read_bytes [file join $build libai.pc]]
+set priorStagedArchive [read_bytes [file join $prefix lib libai.a]]
+set priorStagedMetadata [read_bytes [file join $prefix lib pkgconfig libai.pc]]
+set outputReceipt [read_bytes [file join $build .build-outputs]]
+set currentSourceReceipt [read_bytes [file join $build .source-inputs]]
+foreach {name alternate correct} [list libai.pc $metadata $currentMetadata libai.a $debugArchive $currentArchive] {
+    if {$alternate eq $correct} {error "Replacement fixture identical: $name"}
+    set target [file join $build $name]
+    set stampTime [file mtime $target]
+    set fd [open $target wb]; puts -nonewline $fd $alternate; close $fd
+    file mtime $target $stampTime
+    set missing [file join $work mixed-$name]
+    reject_output_stage $missing
+    reject_output_stage $rejected
+    if {[file exists $missing] ||
+        [read_bytes [file join $prefix lib libai.a]] ne $priorStagedArchive ||
+        [read_bytes [file join $prefix lib pkgconfig libai.pc]] ne $priorStagedMetadata ||
+        [read_bytes $target] ne $alternate ||
+        [read_bytes [file join $build .source-inputs]] ne $currentSourceReceipt ||
+        [read_bytes [file join $build .build-outputs]] ne $outputReceipt} {
+        error "Rejected mixed output modified prior staging/build"
+    }
+    run_phase repaired-$name -O2 {} 11
+    if {[read_bytes [file join $build libai.pc]] ne $currentMetadata} {
+        error "Rebuild did not restore package metadata"
+    }
+    run_phase repaired-$name-noop -O2 {} 0
+    set currentArchive [read_bytes [file join $build libai.a]]
+    set outputReceipt [read_bytes [file join $build .build-outputs]]
+}
+file delete -- [file join $build .build-outputs]
+reject_output_stage [file join $work missing-output-stamp]
+run_phase missing-output-stamp -O2 {} 11
+puts "PASS Make alternate-version metadata, alternate archive and missing output receipt rejected; rebuild repairs"
 set extra [file join $fixture src temporary_fixture.h]
 set fd [open $extra w]; puts $fd {#define LIBAI_FIXTURE_VALUE 42}; close $fd
 reject_stale_stage [file join $work added-header-stage]
@@ -154,7 +199,7 @@ file delete -- [file join $build .source-inputs]
 reject_stale_stage [file join $work missing-stamp-stage]
 run_phase missing-stamp -O2 {} 11
 exec $maker BUILD_DIR=$build clean
-foreach name {.source-inputs .source-inputs.pending .source-inputs.verify} {
+foreach name {.source-inputs .source-inputs.pending .source-inputs.verify .build-outputs .build-outputs.pending .build-outputs.verify} {
     if {[file exists [file join $build $name]]} {error "Clean left freshness record $name"}
 }
 puts "PASS rebuilt version, header membership changes, direct install and freshness cleanup"

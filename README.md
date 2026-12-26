@@ -54,8 +54,12 @@ compiling against the staging directory; build first with the desired flags.
 The make build records a local checksum inventory of source and package
 inputs. Changes in contents or header membership invalidate the build
 even if timestamps are unchanged. Staged installation refuses missing or
-changed inputs before writing to the destination; rerun `make all`
-without DESTDIR, then stage again. Both Make and CMake installation reject
+changed inputs before writing to the destination. It also checks the
+archive and generated pkg-config metadata against the recorded build
+outputs, even when timestamps have been preserved. Rerun `make all`
+without DESTDIR, then stage again. CMake checks the generated pkg-config
+and two CMake discovery files against the configuration before installing;
+rerun CMake configure to restore altered metadata. Both Make and CMake installation reject
 a prefix containing obsolete public libai headers before copying package files.
 Use a fresh staging prefix or remove the previous package through its package
 manager; no existing header is automatically deleted. Same-version reinstalls
