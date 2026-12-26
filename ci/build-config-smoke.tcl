@@ -159,6 +159,62 @@ foreach name {.source-inputs .source-inputs.pending .source-inputs.verify} {
 }
 puts "PASS rebuilt version, header membership changes, direct install and freshness cleanup"
 
+# Qualify a real installed libcurl development package through a relocated
+# pkg-config file whose prefix contains a space. The symlinks refer only
+# to the existing native headers and library; no provider/network tests.
+cd $root
+set curlPC [file join [string trim [exec pkg-config --variable=pcfiledir libcurl]] libcurl.pc]
+set curlInclude [string trim [exec pkg-config --variable=includedir libcurl]]
+set curlLibdir [string trim [exec pkg-config --variable=libdir libcurl]]
+set curlPrefix [file join $work "curl development"]
+file mkdir [file join $curlPrefix lib pkgconfig]
+file link -symbolic [file join $curlPrefix include] $curlInclude
+set linked 0
+foreach name {libcurl.so libcurl.dylib libcurl.a} {
+    if {[file isfile [file join $curlLibdir $name]]} {
+        file link -symbolic [file join $curlPrefix lib $name] [file join $curlLibdir $name]
+        incr linked
+    }
+}
+if {$linked == 0} {error "Native libcurl development library was not found"}
+set pc [read_bytes $curlPC]
+foreach {variable replacement} {prefix {prefix=${pcfiledir}/../..} libdir {libdir=${prefix}/lib} includedir {includedir=${prefix}/include}} {
+    if {![regsub -line "^${variable}=.*$" $pc $replacement pc]} {error "Missing libcurl.pc variable $variable"}
+}
+set pcfile [file join $curlPrefix lib pkgconfig libcurl.pc]
+set fd [open $pcfile wb]; puts -nonewline $fd $pc; close $fd
+set oldPCPath [expr {[info exists env(PKG_CONFIG_PATH)] ? $env(PKG_CONFIG_PATH) : ""}]
+set hadPCPath [info exists env(PKG_CONFIG_PATH)]
+set env(PKG_CONFIG_PATH) "[file dirname $pcfile][expr {$oldPCPath eq "" ? "" : ":$oldPCPath"}]"
+try {
+    set cflags [exec pkg-config --cflags libcurl]
+    set lflags [exec pkg-config --libs libcurl]
+    if {[string first {curl\ development} $cflags] < 0 && [string first {curl development} $cflags] < 0} {error "Wrong libcurl include fixture: $cflags"}
+    if {[string first {curl\ development} $lflags] < 0 && [string first {curl development} $lflags] < 0} {error "Wrong libcurl library fixture: $lflags"}
+    set build [file join $work spaced-curl-build]
+    run_phase spaced-curl -O2 {} 11
+    set stage [file join $work spaced-curl-stage]
+    exec $maker BUILD_DIR=$build install DESTDIR=$stage PREFIX=/opt/libai
+    set consumer [file join $stage opt libai]
+    exec $maker BUILD_DIR=$build INSTALLED_PREFIX=$consumer check-installed
+    puts "PASS relocated native libcurl development paths with spaces, actual archive and installed consumer"
+    run_phase spaced-curl-noop -O2 {} 0
+} finally {
+    if {$hadPCPath} {set env(PKG_CONFIG_PATH) $oldPCPath} else {unset env(PKG_CONFIG_PATH)}
+}
+# The production POSIX argument decoder preserves shell-escaped boundaries
+# without evaluating text, accepts empty flags, rejects malformed quoting
+# and propagates command failures.
+set echoer [file join $work echo-arguments.tcl]
+set fd [open $echoer w]; puts $fd {puts [list {*}$argv]}; close $fd
+set decoded [exec sh tools/run-with-pkg-flags.sh {-I/a\ b '-L/c d' "hello world" 'literal $HOME' ""} [info nameofexecutable] $echoer sentinel]
+if {$decoded ne [list sentinel {-I/a b} {-L/c d} {hello world} {literal $HOME} {}]} {error "Flag argument boundaries changed: $decoded"}
+if {[exec sh tools/run-with-pkg-flags.sh {} [info nameofexecutable] $echoer sentinel] ne "sentinel"} {error "Empty flags altered invocation"}
+if {![catch {exec sh tools/run-with-pkg-flags.sh {'unterminated} [info nameofexecutable] $echoer sentinel 2>@1}]} {error "Malformed quoting was accepted"}
+if {![catch {exec sh tools/run-with-pkg-flags.sh {-I/a\ b} sh -c {exit 7} 2>@1}]} {error "Command failure was hidden"}
+puts "PASS POSIX flag decoder preserves exact argv, empty flags and command failures"
+cd $fixture
+
 # A deliberately rejecting policy in a disposable copy models a failed
 # host gate. It is not a FreeBSD OS simulation or native qualification.
 set gate [file join $fixture ci freebsd-release.tcl]

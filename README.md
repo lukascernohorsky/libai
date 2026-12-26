@@ -64,7 +64,10 @@ checks exact public header membership and bytes before compiling each header.
 This is a freshness check, not a
 cryptographic signature.
 Use simple directory paths without spaces or shell metacharacters
-for make targets. `make BUILD_DIR=../libai-debug clean` removes only the
+for make targets. Resolved libcurl pkg-config flags preserve quoted and
+backslash-escaped argument boundaries, including a relocated dependency
+prefix containing spaces; the POSIX build decodes arguments without shell
+evaluation or splitting compiler invocations. `make BUILD_DIR=../libai-debug clean` removes only the
 known generated archive, metadata, objects and test executables; an unrelated file
 in that directory is not removed.
 
@@ -267,7 +270,16 @@ use `-Isrc` and include `"libai.h"`; for an installed prefix use
 
 Alternatively, with the installed package on the pkg-config search path:
 
+    # For paths with no shell-special characters:
     cc -std=c17 $(pkg-config --cflags libai) app.c $(pkg-config --libs libai) -o app
+
+For a relocated package prefix containing spaces, use the CMake imported
+target documented above, the installed-consumer check, or the POSIX argument decoder
+from this source checkout (do not use eval):
+
+    cflags=$(pkg-config --cflags libai) &&
+    libs=$(pkg-config --libs libai) &&
+    sh tools/run-with-pkg-flags.sh "$cflags $libs" cc -std=c17 app.c -o app
 
 For a non-default prefix, prepend its `lib/pkgconfig` directory to
 `PKG_CONFIG_PATH`. The library is a static archive and its metadata

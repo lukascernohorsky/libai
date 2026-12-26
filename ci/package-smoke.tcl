@@ -55,6 +55,20 @@ proc verify {prefix libdir incdir docdir} {
 }
 proc consume {prefix builddir libdir incdir} {
     run gmake BUILD_DIR=$builddir INSTALLED_PREFIX=$prefix INSTALLED_LIBDIR=$libdir INSTALLED_INCLUDEDIR=$incdir check-installed check-installed-headers check-pkgconfig
+    # Also exercise the documented POSIX argument decoder, not only the
+    # independent Tcl pkg-config test, against the physically moved package.
+    set hadPath [info exists ::env(PKG_CONFIG_PATH)]
+    set oldPath [expr {$hadPath ? $::env(PKG_CONFIG_PATH) : ""}]
+    set ::env(PKG_CONFIG_PATH) "[file join $prefix $libdir pkgconfig][expr {$oldPath eq "" ? "" : ":$oldPath"}]"
+    try {
+        set flags [exec pkg-config --cflags --libs libai]
+        set output [file join $builddir test_pkgconfig_posix_api]
+        run sh tools/run-with-pkg-flags.sh $flags cc -std=c17 -DLIBAI_TEST_INSTALLED_HEADERS tests/public_api.c -UNDEBUG -o $output
+        run $output
+    } finally {
+        if {$hadPath} {set ::env(PKG_CONFIG_PATH) $oldPath} else {unset ::env(PKG_CONFIG_PATH)}
+    }
+    puts "PASS relocated package consumed through actual POSIX argv decoder"
 }
 set version [string trim [exec awk -f tools/api-version.awk src/version.h]]
 set reference {}
