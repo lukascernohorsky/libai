@@ -5,18 +5,25 @@ PKG_CONFIG ?= pkg-config
 TCLSH ?= tclsh
 PREFIX ?= /usr/local
 BUILD_DIR ?= build
+INSTALL_LIBDIR ?= lib
+INSTALL_INCLUDEDIR ?= include
+INSTALL_DOCDIR ?= share/doc/libai
 INSTALLED_LIBDIR ?= lib
 INSTALLED_INCLUDEDIR ?= include
 OBJECTS = $(BUILD_DIR)/http.o $(BUILD_DIR)/provider.o $(BUILD_DIR)/chat_request.o $(BUILD_DIR)/json.o $(BUILD_DIR)/ndjson.o $(BUILD_DIR)/sse.o $(BUILD_DIR)/ollama_json.o $(BUILD_DIR)/ollama_request.o $(BUILD_DIR)/ollama_tags.o $(BUILD_DIR)/llama_json.o $(BUILD_DIR)/llama_provider.o
 HEADERS = src/*.h Makefile
 all: build-config
 	@set -e; stamp="$(BUILD_DIR)/.source-inputs"; outputs="$(BUILD_DIR)/.build-outputs"; \
-	  trap 'rm -f "$$outputs.verify"' 0; \
+	  layout="$(BUILD_DIR)/.install-layout"; \
+	  trap 'rm -f "$$outputs.verify" "$$layout.pending"' 0; \
+	  sh tools/install-layout.sh manifest "$(INSTALL_LIBDIR)" "$(INSTALL_INCLUDEDIR)" "$(INSTALL_DOCDIR)" > "$$layout.pending"; \
 	  sh tools/build-inputs.sh > "$$stamp.pending"; \
 	  if ! cmp -s "$$stamp.pending" "$$stamp" || \
 	    ! sh tools/build-outputs.sh "$(BUILD_DIR)" > "$$outputs.verify" || \
 	    ! cmp -s "$$outputs.verify" "$$outputs"; then \
-	    rm -f $(OBJECTS) "$(BUILD_DIR)/libai.a" "$(BUILD_DIR)/libai.pc"; fi; \
+	    rm -f $(OBJECTS) "$(BUILD_DIR)/libai.a" "$(BUILD_DIR)/libai.pc"; \
+	  elif ! cmp -s "$$layout.pending" "$$layout"; then rm -f "$(BUILD_DIR)/libai.pc"; fi; \
+	  if ! cmp -s "$$layout.pending" "$$layout"; then mv "$$layout.pending" "$$layout"; fi; \
 	  rm -f "$$stamp" "$$outputs"
 	$(MAKE) libai-build
 	@set -e; stamp="$(BUILD_DIR)/.source-inputs"; outputs="$(BUILD_DIR)/.build-outputs"; \
@@ -36,8 +43,10 @@ libai-build: $(BUILD_DIR)/libai.a $(BUILD_DIR)/libai.pc
 # Invalidate the known objects before a recursive make inspects timestamps.
 # This also works when BSD make or the filesystem has coarse timestamps.
 build-config:
+	@sh tools/install-layout.sh manifest "$(INSTALL_LIBDIR)" "$(INSTALL_INCLUDEDIR)" "$(INSTALL_DOCDIR)" >/dev/null
 	mkdir -p "$(BUILD_DIR)"
 	@set -e; stamp="$(BUILD_DIR)/.build-config"; trap 'rm -f "$$stamp.tmp"' 0; \
+	  $(PKG_CONFIG) --atleast-version=7.62 libcurl || { echo "libcurl 7.62 or newer is required" >&2; exit 1; }; \
 	  curl_version=$$($(PKG_CONFIG) --modversion libcurl); test -n "$$curl_version"; \
 	  curl_cflags=$$($(PKG_CONFIG) --cflags libcurl); \
 	  record() { key=$$1; shift; printf '%s\000%s\000' "$$key" "$$#"; \
@@ -50,12 +59,10 @@ build-config:
 	    rm -f $(OBJECTS) "$(BUILD_DIR)/libai.a"; mv "$$stamp.tmp" "$$stamp"; fi
 
 # Version metadata derives from the same public header seen by consumers.
-$(BUILD_DIR)/libai.pc: libai.pc.in src/version.h tools/api-version.awk Makefile
+$(BUILD_DIR)/libai.pc: libai.pc.in src/version.h tools/api-version.awk tools/install-layout.sh Makefile
 	mkdir -p "$(BUILD_DIR)"
-	@set -e; version=$$(awk -f tools/api-version.awk src/version.h) || { \
-	  echo "Invalid libai API version definitions" >&2; exit 1; }; \
-	  sed -e "s/@LIBAI_VERSION@/$$version/" -e 's|@LIBAI_PC_PREFIX_REL@|../..|' \
-	    -e 's|@LIBAI_INSTALL_LIBDIR@|lib|' -e 's|@LIBAI_INSTALL_INCLUDEDIR@|include|' libai.pc.in > "$@.tmp"; \
+	@set -e; trap 'rm -f "$@.tmp"' 0; \
+	  sh tools/install-layout.sh pc "$(INSTALL_LIBDIR)" "$(INSTALL_INCLUDEDIR)" "$(INSTALL_DOCDIR)" > "$@.tmp"; \
 	  mv "$@.tmp" "$@"
 
 $(BUILD_DIR)/libai.a: $(OBJECTS)
@@ -118,6 +125,7 @@ check:
 	done
 
 install:
+	@sh tools/install-layout.sh manifest "$(INSTALL_LIBDIR)" "$(INSTALL_INCLUDEDIR)" "$(INSTALL_DOCDIR)" >/dev/null
 	@if test -z "$(DESTDIR)"; then $(MAKE) all; fi
 	@test -f "$(BUILD_DIR)/libai.a" && test -f "$(BUILD_DIR)/libai.pc" || { \
 	  echo "Build the library before staging an installation" >&2; exit 1; }
@@ -131,12 +139,15 @@ install:
 	    ! actual=$$(sh tools/build-outputs.sh "$(BUILD_DIR)") || \
 	    ! test "$$actual" = "$$expected"; then \
 	    echo "Build outputs changed or are unrecorded; run make all without DESTDIR before staging" >&2; exit 1; fi
-	sh tools/check-installed-header-inventory.sh install "$(DESTDIR)$(PREFIX)/include/libai"
-	mkdir -p "$(DESTDIR)$(PREFIX)/lib/pkgconfig" "$(DESTDIR)$(PREFIX)/include/libai" "$(DESTDIR)$(PREFIX)/share/doc/libai"
-	cp "$(BUILD_DIR)/libai.a" "$(DESTDIR)$(PREFIX)/lib"/
-	cp "$(BUILD_DIR)/libai.pc" "$(DESTDIR)$(PREFIX)/lib/pkgconfig"/
-	cp src/*.h "$(DESTDIR)$(PREFIX)/include/libai"/
-	cp LICENSE "$(DESTDIR)$(PREFIX)/share/doc/libai/LICENSE"
+	@set -e; actual=$$(sh tools/install-layout.sh manifest "$(INSTALL_LIBDIR)" "$(INSTALL_INCLUDEDIR)" "$(INSTALL_DOCDIR)"); \
+	  expected=$$(cat "$(BUILD_DIR)/.install-layout"); \
+	  test "$$actual" = "$$expected" || { echo "Requested install layout differs from build; run make all with the same INSTALL_* options before staging" >&2; exit 1; }
+	sh tools/check-installed-header-inventory.sh install "$(DESTDIR)$(PREFIX)/$(INSTALL_INCLUDEDIR)/libai"
+	mkdir -p "$(DESTDIR)$(PREFIX)/$(INSTALL_LIBDIR)/pkgconfig" "$(DESTDIR)$(PREFIX)/$(INSTALL_INCLUDEDIR)/libai" "$(DESTDIR)$(PREFIX)/$(INSTALL_DOCDIR)"
+	cp "$(BUILD_DIR)/libai.a" "$(DESTDIR)$(PREFIX)/$(INSTALL_LIBDIR)"/
+	cp "$(BUILD_DIR)/libai.pc" "$(DESTDIR)$(PREFIX)/$(INSTALL_LIBDIR)/pkgconfig"/
+	cp src/*.h "$(DESTDIR)$(PREFIX)/$(INSTALL_INCLUDEDIR)/libai"/
+	cp LICENSE "$(DESTDIR)$(PREFIX)/$(INSTALL_DOCDIR)/LICENSE"
 
 # A staged consumer must not get its headers or archive from the source tree.
 # Do not pass DESTDIR here: BSD make treats it as a compiler sysroot.
@@ -170,6 +181,6 @@ clean:
 	@set -e; for src in tests/*.c; do \
 	  name=`basename "$$src" .c`; rm -f "$(BUILD_DIR)/test_$$name"; \
 	done
-	rm -f $(OBJECTS) "$(BUILD_DIR)/libai.a" "$(BUILD_DIR)/libai.pc" "$(BUILD_DIR)/libai.pc.tmp" "$(BUILD_DIR)/.build-config" "$(BUILD_DIR)/.build-config.tmp" "$(BUILD_DIR)/.source-inputs" "$(BUILD_DIR)/.source-inputs.pending" "$(BUILD_DIR)/.source-inputs.verify" "$(BUILD_DIR)/.build-outputs" "$(BUILD_DIR)/.build-outputs.pending" "$(BUILD_DIR)/.build-outputs.verify" "$(BUILD_DIR)/test_installed_public_api" "$(BUILD_DIR)/test_pkgconfig_public_api"
+	rm -f $(OBJECTS) "$(BUILD_DIR)/libai.a" "$(BUILD_DIR)/libai.pc" "$(BUILD_DIR)/libai.pc.tmp" "$(BUILD_DIR)/.build-config" "$(BUILD_DIR)/.build-config.tmp" "$(BUILD_DIR)/.source-inputs" "$(BUILD_DIR)/.source-inputs.pending" "$(BUILD_DIR)/.source-inputs.verify" "$(BUILD_DIR)/.build-outputs" "$(BUILD_DIR)/.build-outputs.pending" "$(BUILD_DIR)/.build-outputs.verify" "$(BUILD_DIR)/.install-layout" "$(BUILD_DIR)/.install-layout.pending" "$(BUILD_DIR)/test_installed_public_api" "$(BUILD_DIR)/test_pkgconfig_public_api"
 	@rmdir "$(BUILD_DIR)" 2>/dev/null || :
 .PHONY: all libai-build build-config check clean install check-installed check-installed-headers check-pkgconfig
