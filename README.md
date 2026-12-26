@@ -627,6 +627,17 @@ disjoint. Size the spare using the measured response requirements if
 necessary. Rebuild maps and restore an independently saved ID after a
 successful refresh. This is purely an offline operation.
 
+For periodic model-list updates that should not invalidate the UI
+unnecessarily, use the optional stable refresh API
+`libai_model_list_refresh_if_changed(&list, &spare, decoder, json, json_len,
+&changed)`. On success with equal ordered ID bytes (including
+duplicates), changed is zero and current pointers and row maps remain
+valid. Reordering, additions, removals or changed IDs swap the buffers
+and set changed to one. The spare still requires capacity for the
+complete response. On decoding failure it is empty and the current list
+is unchanged; invalid helper arguments leave both lists unchanged.
+The original `libai_model_list_refresh()` still swaps on every success.
+
 CMake regenerates the build-tree namespaced public-header copies on reconfigure. The generated inventory removes obsolete managed header copies after a source header disappears, preserving unrelated files in the build directory. The package qualification tests this against a separate source copy. Installed header contents, API and runtime dependencies are unchanged.
 
 The installed pkg-config consumer test now preserves escaped argument

@@ -92,17 +92,36 @@ typedef ide_provider_result (*libai_model_list_decoder)(const char *,size_t,
  * and its views/maps stay unchanged and the spare is empty for another try.
  * Invalid helper arguments leave both lists unchanged.
  * No provider request, allocation by this helper, or selection fallback. */
-static inline ide_provider_result libai_model_list_refresh(
-    libai_model_list *current,libai_model_list *spare,
-    libai_model_list_decoder decode,const char *response,size_t length)
+/* Validate only the optional stable comparison path. The earlier helper
+ * keeps its existing successful-refresh semantics. */
+static inline int libai_model_list_storage_valid(const libai_model_list *list)
 {
+    if (!list || list->count>list->entry_capacity || list->text_used>list->text_capacity ||
+        (list->count && (!list->entries || !list->text)) ||
+        (list->text_used && !list->text)) return 0;
+    size_t offset=0;
+    for (size_t i=0;i<list->count;++i) {
+        libai_model_list_entry e=list->entries[i];
+        if (e.offset!=offset || offset>=list->text_used || !e.length ||
+            e.length>=list->text_used-offset || list->text[offset+e.length]!='\0') return 0;
+        offset+=e.length+1;
+    }
+    return offset==list->text_used;
+}
+static inline ide_provider_result libai_model_list_refresh_impl(
+    libai_model_list *current,libai_model_list *spare,
+    libai_model_list_decoder decode,const char *response,size_t length,
+    int retain_same,int *changed)
+{
+    if (changed) *changed=0;
     if (!current || !spare || current==spare || !decode || !response ||
         (!current->text && current->text_capacity) ||
         (!current->entries && current->entry_capacity) ||
         (!spare->text && spare->text_capacity) ||
         (!spare->entries && spare->entry_capacity) ||
         (current->text && current->text==spare->text) ||
-        (current->entries && current->entries==spare->entries))
+        (current->entries && current->entries==spare->entries) ||
+        (retain_same && !libai_model_list_storage_valid(current)))
         return IDE_PROVIDER_INVALID;
     libai_model_list_reset(spare);
     ide_provider_result result=decode(response,length,libai_model_list_sink,spare);
@@ -110,11 +129,49 @@ static inline ide_provider_result libai_model_list_refresh(
         libai_model_list_reset(spare);
         return result;
     }
+    if (retain_same && !libai_model_list_storage_valid(spare)) {
+        libai_model_list_reset(spare);
+        return IDE_PROVIDER_INVALID;
+    }
+    if (retain_same && current->count==spare->count) {
+        size_t i=0;
+        while (i<current->count) {
+            libai_model_list_entry a=current->entries[i],b=spare->entries[i];
+            if (a.length!=b.length || memcmp(current->text+a.offset,
+                spare->text+b.offset,a.length)!=0) break;
+            ++i;
+        }
+        if (i==current->count) {
+            libai_model_list_reset(spare);
+            return IDE_PROVIDER_OK;
+        }
+    }
     libai_model_list previous=*current;
     *current=*spare;
     *spare=previous;
     libai_model_list_reset(spare);
+    if (changed) *changed=1;
     return IDE_PROVIDER_OK;
+}
+static inline ide_provider_result libai_model_list_refresh(
+    libai_model_list *current,libai_model_list *spare,
+    libai_model_list_decoder decode,const char *response,size_t length)
+{
+    return libai_model_list_refresh_impl(current,spare,decode,response,length,0,NULL);
+}
+#define LIBAI_HAVE_MODEL_LIST_STABLE_REFRESH 1
+/* Opt-in stable refresh. Decode once into spare. If the ordered ID bytes
+ * and multiplicity are unchanged, current storage, views and maps remain
+ * valid; spare is empty and *changed is zero. On an actual change the
+ * normal swap occurs and *changed is one. On failure it is zero; current
+ * stays unchanged. changed is required and must be independent of lists.
+ * The spare must still be large enough for the complete decoded response. */
+static inline ide_provider_result libai_model_list_refresh_if_changed(
+    libai_model_list *current,libai_model_list *spare,
+    libai_model_list_decoder decode,const char *response,size_t length,int *changed)
+{
+    if (!changed) return IDE_PROVIDER_INVALID;
+    return libai_model_list_refresh_impl(current,spare,decode,response,length,1,changed);
 }
 #define LIBAI_HAVE_MODEL_LIST_COPY_ID 1
 /* Copy an ID into independent caller storage before refreshing the list.
