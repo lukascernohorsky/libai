@@ -49,6 +49,12 @@ Changing those settings rebuilds the objects; unchanged settings retain the
 incremental build. Retain independent directories for concurrent builds.
 A staged `DESTDIR` installation copies the already-built library without
 compiling against the staging directory; build first with the desired flags.
+The make build records a local checksum inventory of source and package
+inputs. Changes in contents or header membership invalidate the build
+even if timestamps are unchanged. Staged installation refuses missing or
+changed inputs before writing to the destination; rerun `make all`
+without DESTDIR, then stage again. This is a freshness check, not a
+cryptographic signature.
 Use simple directory paths without spaces or shell metacharacters
 for make targets. `make BUILD_DIR=../libai-debug clean` removes only the
 known generated archive, metadata, objects and test executables; an unrelated file
