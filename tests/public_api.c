@@ -20,7 +20,8 @@
     LIBAI_HAVE_MODEL_LIST_FILTER_INDICES != 1 || LIBAI_HAVE_MODEL_LIST_SORTED_INDICES != 1 || \
     LIBAI_HAVE_MODEL_LIST_MAPPED_ROW != 1 || LIBAI_HAVE_MODEL_LIST_SELECTION != 1 || \
     LIBAI_HAVE_MODEL_LIST_MAPPED_SELECTION != 1 || LIBAI_HAVE_MODEL_LIST_UNIQUE_MAP != 1 || \
-    LIBAI_HAVE_MODEL_LIST_REFRESH != 1
+    LIBAI_HAVE_MODEL_LIST_REFRESH != 1 || \
+    LIBAI_HAVE_MODEL_LIST_STABLE_REFRESH != 1
 #error Missing public API feature declarations
 #endif
 #include <string.h>
@@ -161,6 +162,14 @@ int main(void)
         model_list.count!=1 || spare.text!=model_storage || spare.count ||
         libai_model_list_get(&model_list,0,&model_id) || strcmp(model_id.data,"local"))
         return 18;
+    {
+        int changed=-1;
+        const char *before=model_id.data;
+        if (libai_model_list_refresh_if_changed(&model_list,&spare,
+            libai_llama_models_decode,models,sizeof models-1,&changed) ||
+            changed || libai_model_list_get(&model_list,0,&model_id) ||
+            model_id.data!=before || strcmp(model_id.data,"local")) return 117;
+    }
     libai_usage_summary summary={0};
     libai_token_usage cumulative;
     if (libai_usage_summary_add(&summary,(libai_token_usage){9,4,3}) ||

@@ -60,5 +60,63 @@ int main(void)
     CHECK(current.text==b && !current.count && !current.text_used && spare.text==a);
     CHECK(!libai_model_list_select(&current,(ide_provider_text){saved,strlen(saved)},0,&selected));
     CHECK(selected.kind==LIBAI_MODEL_SELECTION_NONE);
+
+    char c[64],d[64],shortbuf[2];
+    libai_model_list_entry ec[4],ed[4],shortentries[1];
+    libai_model_list list=libai_model_list_begin(c,sizeof c,ec,4);
+    libai_model_list other=libai_model_list_begin(d,sizeof d,ed,4);
+    int changed=-1;
+    CHECK(libai_model_list_refresh_if_changed(&list,&other,libai_llama_models_decode,
+        empty,sizeof empty-1,&changed)==IDE_PROVIDER_OK);
+    CHECK(changed==0 && list.text==c && other.text==d && !list.count);
+    CHECK(libai_model_list_refresh_if_changed(&list,&other,ide_ollama_tags_decode,
+        first,sizeof first-1,&changed)==IDE_PROVIDER_OK);
+    CHECK(changed==1 && list.text==d && list.count==3 && !other.count);
+    CHECK(!libai_model_list_get(&list,1,&view));
+    const char *stable_view=view.data;
+    CHECK(!libai_model_list_sorted_indices(&list,(ide_provider_text){0},mapped,4,&count));
+    const char equivalent[]=" { \"data\" : [{\"id\":\"z:latest\"},"
+        "{\"id\":\"local/\\u010desk\\u00fd\"},{\"id\":\"z:latest\"}] }";
+    CHECK(libai_model_list_refresh_if_changed(&list,&other,libai_llama_models_decode,
+        equivalent,sizeof equivalent-1,&changed)==IDE_PROVIDER_OK);
+    CHECK(changed==0 && list.text==d && list.entries==ed && !other.count);
+    CHECK(!libai_model_list_get(&list,1,&view) && stable_view==view.data);
+    CHECK(!libai_model_list_select_mapped(&list,mapped,count,
+        (ide_provider_text){saved,strlen(saved)},0,&selected,&row));
+    CHECK(selected.index==1 && row==0);
+
+    const char reordered[]="{\"data\":[{\"id\":\"z:latest\"},{\"id\":\"z:latest\"},"
+        "{\"id\":\"local/\\u010desk\\u00fd\"}]}";
+    CHECK(libai_model_list_refresh_if_changed(&list,&other,libai_llama_models_decode,
+        reordered,sizeof reordered-1,&changed)==IDE_PROVIDER_OK);
+    CHECK(changed==1 && list.text==c && list.count==3 && !other.count);
+    libai_model_list too_small=libai_model_list_begin(shortbuf,sizeof shortbuf,shortentries,1);
+    CHECK(libai_model_list_refresh_if_changed(&list,&too_small,libai_llama_models_decode,
+        reordered,sizeof reordered-1,&changed)==IDE_PROVIDER_SINK);
+    CHECK(changed==0 && list.text==c && list.count==3 && !too_small.count);
+    CHECK(libai_model_list_refresh_if_changed(&list,&other,NULL,
+        empty,sizeof empty-1,&changed)==IDE_PROVIDER_INVALID);
+    CHECK(changed==0 && list.text==c && !other.count);
+    const char malformed[]="{\"data\":[";
+    CHECK(libai_model_list_refresh_if_changed(&list,&other,libai_llama_models_decode,
+        malformed,sizeof malformed-1,&changed)!=IDE_PROVIDER_OK);
+    CHECK(changed==0 && list.text==c && list.count==3 && !other.count);
+    libai_model_list bad_list=list;
+    bad_list.count=bad_list.entry_capacity+1;
+    CHECK(libai_model_list_refresh_if_changed(&bad_list,&other,libai_llama_models_decode,
+        empty,sizeof empty-1,&changed)==IDE_PROVIDER_INVALID);
+    CHECK(changed==0 && !other.count && list.count==3);
+    CHECK(libai_model_list_refresh_if_changed(&list,&other,libai_llama_models_decode,
+        empty,sizeof empty-1,NULL)==IDE_PROVIDER_INVALID);
+    CHECK(list.text==c && list.count==3 && !other.count);
+    CHECK(libai_model_list_refresh_if_changed(&list,&other,libai_llama_models_decode,
+        second,sizeof second-1,&changed)==IDE_PROVIDER_OK);
+    CHECK(changed==1 && list.count==2 && list.text==d);
+    CHECK(libai_model_list_refresh(&list,&other,libai_llama_models_decode,
+        second,sizeof second-1)==IDE_PROVIDER_OK);
+    CHECK(list.text==c && list.count==2 && !other.count); /* legacy always swaps */
+    CHECK(libai_model_list_refresh_if_changed(&list,&other,libai_llama_models_decode,
+        empty,sizeof empty-1,&changed)==IDE_PROVIDER_OK);
+    CHECK(changed==1 && !list.count && list.text==d);
     return 0;
 }
