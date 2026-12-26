@@ -53,3 +53,78 @@ set handle [open $unrelated w]; puts $handle keep; close $handle
 exec $maker BUILD_DIR=$build clean
 if {[file exists [file join $build .build-config]] || [file exists [file join $build libai.a]] || ![file isfile $unrelated]} {error "Clean did not remove only generated outputs"}
 puts "PASS stage copy, missing-build rejection and bounded cleanup"
+
+# Work in a disposable source copy: a staged package must represent the
+# same inputs as its archive even when an edited file retains its mtime.
+set fixture [file join $work source-fixture]
+file mkdir $fixture
+foreach name {Makefile src tools libai.pc.in LICENSE} {
+    file copy -- [file join $root $name] $fixture
+}
+cd $fixture
+set build [file join $work fixture-build]
+set stage [file join $work fixture-stage]
+set versionHeader [file join $fixture src version.h]
+set originalVersion [string trim [exec awk -f tools/api-version.awk $versionHeader]]
+set oldTime [file mtime $versionHeader]
+run_phase source-initial -O2 {} 11
+exec $maker BUILD_DIR=$build install DESTDIR=$stage PREFIX=/opt/libai
+set archive [read_bytes [file join $build libai.a]]
+set metadata [read_bytes [file join $build libai.pc]]
+set stamp [read_bytes [file join $build .source-inputs]]
+set oldStage [read_bytes [file join $stage opt libai include libai version.h]]
+set input [read_bytes $versionHeader]
+if {![regexp {#define LIBAI_API_VERSION_PATCH ([0-9]+)} $input -> patch]} {error "Missing patch version"}
+set changed [regsub {#define LIBAI_API_VERSION_PATCH [0-9]+} $input "#define LIBAI_API_VERSION_PATCH [expr {$patch + 1}]"]
+set fd [open $versionHeader wb]; puts -nonewline $fd $changed; close $fd
+file mtime $versionHeader $oldTime
+set rejected [file join $work stale-stage]
+proc reject_stale_stage {dest} {
+    global maker build
+    if {![catch {exec $maker BUILD_DIR=$build install DESTDIR=$dest PREFIX=/opt/libai 2>@1} output] ||
+        ![string match {*Build inputs changed or are unrecorded*} $output]} {
+        error "Stale stage accepted or wrong diagnostic: $output"
+    }
+}
+reject_stale_stage $rejected
+reject_stale_stage $stage
+if {[file exists $rejected] ||
+    [read_bytes [file join $stage opt libai include libai version.h]] ne $oldStage ||
+    [read_bytes [file join $build libai.a]] ne $archive ||
+    [read_bytes [file join $build libai.pc]] ne $metadata ||
+    [read_bytes [file join $build .source-inputs]] ne $stamp} {
+    error "Rejected staging modified an existing package or build"
+}
+puts "PASS stale same-mtime version/header rejected before staging"
+run_phase changed-source -O2 {} 11
+set currentVersion [string trim [exec awk -f tools/api-version.awk $versionHeader]]
+if {$originalVersion eq $currentVersion} {error "Version fixture did not change"}
+exec $maker BUILD_DIR=$build install DESTDIR=$rejected PREFIX=/opt/libai
+set prefix [file join $rejected opt libai]
+if {[read_bytes [file join $prefix include libai version.h]] ne $changed ||
+    [read_bytes [file join $prefix lib libai.a]] ne [read_bytes [file join $build libai.a]] ||
+    ![regexp -line {^Version: (.+)$} [read_bytes [file join $prefix lib pkgconfig libai.pc]] -> actualVersion] ||
+    $actualVersion ne $currentVersion} {error "Rebuilt stage does not match changed version"}
+run_phase changed-source-noop -O2 {} 0
+set extra [file join $fixture src temporary_fixture.h]
+set fd [open $extra w]; puts $fd {#define LIBAI_FIXTURE_VALUE 42}; close $fd
+reject_stale_stage [file join $work added-header-stage]
+run_phase added-header -O2 {} 11
+file delete -- $extra
+reject_stale_stage [file join $work removed-header-stage]
+run_phase removed-header -O2 {} 11
+# A normal direct install rebuilds (rather than treating a prefix as a sysroot).
+set direct [file join $work direct-install]
+exec $maker BUILD_DIR=$build install PREFIX=$direct
+if {![file isfile [file join $direct lib libai.a]] ||
+    [read_bytes [file join $direct include libai version.h]] ne $changed} {
+    error "Direct installation did not produce the current package"
+}
+file delete -- [file join $build .source-inputs]
+reject_stale_stage [file join $work missing-stamp-stage]
+run_phase missing-stamp -O2 {} 11
+exec $maker BUILD_DIR=$build clean
+foreach name {.source-inputs .source-inputs.pending .source-inputs.verify} {
+    if {[file exists [file join $build $name]]} {error "Clean left freshness record $name"}
+}
+puts "PASS rebuilt version, header membership changes, direct install and freshness cleanup"

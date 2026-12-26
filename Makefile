@@ -10,7 +10,18 @@ INSTALLED_INCLUDEDIR ?= include
 OBJECTS = $(BUILD_DIR)/http.o $(BUILD_DIR)/provider.o $(BUILD_DIR)/chat_request.o $(BUILD_DIR)/json.o $(BUILD_DIR)/ndjson.o $(BUILD_DIR)/sse.o $(BUILD_DIR)/ollama_json.o $(BUILD_DIR)/ollama_request.o $(BUILD_DIR)/ollama_tags.o $(BUILD_DIR)/llama_json.o $(BUILD_DIR)/llama_provider.o
 HEADERS = src/*.h Makefile
 all: build-config
+	@set -e; stamp="$(BUILD_DIR)/.source-inputs"; \
+	  sh tools/build-inputs.sh > "$$stamp.pending"; \
+	  if ! cmp -s "$$stamp.pending" "$$stamp"; then \
+	    rm -f $(OBJECTS) "$(BUILD_DIR)/libai.a" "$(BUILD_DIR)/libai.pc"; fi; \
+	  rm -f "$$stamp"
 	$(MAKE) libai-build
+	@set -e; stamp="$(BUILD_DIR)/.source-inputs"; \
+	  trap 'rm -f "$$stamp.pending" "$$stamp.verify"' 0; \
+	  sh tools/build-inputs.sh > "$$stamp.verify"; \
+	  cmp -s "$$stamp.pending" "$$stamp.verify" || { \
+	    echo "Build inputs changed during compilation; run make all again" >&2; exit 1; }; \
+	  mv "$$stamp.pending" "$$stamp"
 
 libai-build: $(BUILD_DIR)/libai.a $(BUILD_DIR)/libai.pc
 
@@ -102,6 +113,11 @@ install:
 	@if test -z "$(DESTDIR)"; then $(MAKE) all; fi
 	@test -f "$(BUILD_DIR)/libai.a" && test -f "$(BUILD_DIR)/libai.pc" || { \
 	  echo "Build the library before staging an installation" >&2; exit 1; }
+	@set -e; stamp="$(BUILD_DIR)/.source-inputs"; \
+	  actual=$$(sh tools/build-inputs.sh); \
+	  if ! test -s "$$stamp" || ! expected=$$(cat "$$stamp") || \
+	    ! test "$$actual" = "$$expected"; then \
+	    echo "Build inputs changed or are unrecorded; run make all without DESTDIR before staging" >&2; exit 1; fi
 	mkdir -p "$(DESTDIR)$(PREFIX)/lib/pkgconfig" "$(DESTDIR)$(PREFIX)/include/libai" "$(DESTDIR)$(PREFIX)/share/doc/libai"
 	cp "$(BUILD_DIR)/libai.a" "$(DESTDIR)$(PREFIX)/lib"/
 	cp "$(BUILD_DIR)/libai.pc" "$(DESTDIR)$(PREFIX)/lib/pkgconfig"/
@@ -137,6 +153,6 @@ clean:
 	@set -e; for src in tests/*.c; do \
 	  name=`basename "$$src" .c`; rm -f "$(BUILD_DIR)/test_$$name"; \
 	done
-	rm -f $(OBJECTS) "$(BUILD_DIR)/libai.a" "$(BUILD_DIR)/libai.pc" "$(BUILD_DIR)/libai.pc.tmp" "$(BUILD_DIR)/.build-config" "$(BUILD_DIR)/.build-config.tmp" "$(BUILD_DIR)/test_installed_public_api" "$(BUILD_DIR)/test_pkgconfig_public_api"
+	rm -f $(OBJECTS) "$(BUILD_DIR)/libai.a" "$(BUILD_DIR)/libai.pc" "$(BUILD_DIR)/libai.pc.tmp" "$(BUILD_DIR)/.build-config" "$(BUILD_DIR)/.build-config.tmp" "$(BUILD_DIR)/.source-inputs" "$(BUILD_DIR)/.source-inputs.pending" "$(BUILD_DIR)/.source-inputs.verify" "$(BUILD_DIR)/test_installed_public_api" "$(BUILD_DIR)/test_pkgconfig_public_api"
 	@rmdir "$(BUILD_DIR)" 2>/dev/null || :
 .PHONY: all libai-build build-config check clean install check-installed check-installed-headers check-pkgconfig
