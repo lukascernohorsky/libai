@@ -76,41 +76,72 @@ target_include_directories(libai PUBLIC
   "$<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>"
   "$<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}/libai>")
 
-# Relative destinations keep both package descriptions relocatable. Compute
-# pcfiledir's path back to the prefix even for a nested/multiarch libdir.
-foreach(dir CMAKE_INSTALL_LIBDIR CMAKE_INSTALL_INCLUDEDIR CMAKE_INSTALL_DOCDIR)
-  if(IS_ABSOLUTE "${${dir}}" OR "${${dir}}" STREQUAL "" OR
-      "${${dir}}" MATCHES "(^|/)\\.\\.(/|$)")
-    message(FATAL_ERROR "${dir} must be a nonempty relative path within the install prefix")
-  endif()
-endforeach()
-set(LIBAI_VERSION "${PROJECT_VERSION}")
-set(LIBAI_INSTALL_LIBDIR "${CMAKE_INSTALL_LIBDIR}")
-set(LIBAI_INSTALL_INCLUDEDIR "${CMAKE_INSTALL_INCLUDEDIR}")
-set(prefix_root "${CMAKE_CURRENT_BINARY_DIR}/_prefix")
-file(RELATIVE_PATH LIBAI_PC_PREFIX_REL
-  "${prefix_root}/${CMAKE_INSTALL_LIBDIR}/pkgconfig" "${prefix_root}")
-configure_file(libai.pc.in "${CMAKE_CURRENT_BINARY_DIR}/libai.pc" @ONLY)
-set(package_dir "${CMAKE_INSTALL_LIBDIR}/cmake/libai")
-configure_package_config_file(cmake/libaiConfig.cmake.in
-  "${CMAKE_CURRENT_BINARY_DIR}/libaiConfig.cmake"
-  INSTALL_DESTINATION "${package_dir}")
-write_basic_package_version_file("${CMAKE_CURRENT_BINARY_DIR}/libaiConfigVersion.cmake"
-  VERSION "${PROJECT_VERSION}" COMPATIBILITY ExactVersion)
-install(TARGETS libai EXPORT libaiTargets ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}")
-install(FILES ${headers} DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/libai")
-install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/LICENSE" DESTINATION "${CMAKE_INSTALL_DOCDIR}")
-install(FILES "${CMAKE_CURRENT_BINARY_DIR}/libai.pc"
-  DESTINATION "${CMAKE_INSTALL_LIBDIR}/pkgconfig")
-install(EXPORT libaiTargets NAMESPACE libai:: DESTINATION "${package_dir}")
-install(FILES "${CMAKE_CURRENT_BINARY_DIR}/libaiConfig.cmake"
-  "${CMAKE_CURRENT_BINARY_DIR}/libaiConfigVersion.cmake" DESTINATION "${package_dir}")
+# An embedded libai target should not install files or constrain the
+# parent project's installation layout unless explicitly requested.
+option(LIBAI_INSTALL "Install the libai archive, headers and package metadata" ${PROJECT_IS_TOP_LEVEL})
+if(LIBAI_INSTALL)
+  # Relative destinations keep both package descriptions relocatable. Compute
+  # pcfiledir's path back to the prefix even for a nested/multiarch libdir.
+  foreach(dir CMAKE_INSTALL_LIBDIR CMAKE_INSTALL_INCLUDEDIR CMAKE_INSTALL_DOCDIR)
+    if(IS_ABSOLUTE "${${dir}}" OR "${${dir}}" STREQUAL "" OR
+        "${${dir}}" MATCHES "(^|/)\\.\\.(/|$)")
+      message(FATAL_ERROR "${dir} must be a nonempty relative path within the install prefix")
+    endif()
+  endforeach()
+  set(LIBAI_VERSION "${PROJECT_VERSION}")
+  set(LIBAI_INSTALL_LIBDIR "${CMAKE_INSTALL_LIBDIR}")
+  set(LIBAI_INSTALL_INCLUDEDIR "${CMAKE_INSTALL_INCLUDEDIR}")
+  set(prefix_root "${CMAKE_CURRENT_BINARY_DIR}/_prefix")
+  file(RELATIVE_PATH LIBAI_PC_PREFIX_REL
+    "${prefix_root}/${CMAKE_INSTALL_LIBDIR}/pkgconfig" "${prefix_root}")
+  configure_file(libai.pc.in "${CMAKE_CURRENT_BINARY_DIR}/libai.pc" @ONLY)
+  set(package_dir "${CMAKE_INSTALL_LIBDIR}/cmake/libai")
+  configure_package_config_file(cmake/libaiConfig.cmake.in
+    "${CMAKE_CURRENT_BINARY_DIR}/libaiConfig.cmake"
+    INSTALL_DESTINATION "${package_dir}")
+  write_basic_package_version_file("${CMAKE_CURRENT_BINARY_DIR}/libaiConfigVersion.cmake"
+    VERSION "${PROJECT_VERSION}" COMPATIBILITY ExactVersion)
+  install(TARGETS libai EXPORT libaiTargets ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}")
+  install(FILES ${headers} DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/libai")
+  install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/LICENSE" DESTINATION "${CMAKE_INSTALL_DOCDIR}")
+  install(FILES "${CMAKE_CURRENT_BINARY_DIR}/libai.pc"
+    DESTINATION "${CMAKE_INSTALL_LIBDIR}/pkgconfig")
+  install(EXPORT libaiTargets NAMESPACE libai:: DESTINATION "${package_dir}")
+  install(FILES "${CMAKE_CURRENT_BINARY_DIR}/libaiConfig.cmake"
+    "${CMAKE_CURRENT_BINARY_DIR}/libaiConfigVersion.cmake" DESTINATION "${package_dir}")
 
+endif()
+
+# Standalone builds retain the conventional BUILD_TESTING switch. A
+# parent's BUILD_TESTING must not enable dependency tests (or require Tcl
+# in an otherwise library-only cross build). A namespaced AUTO/ON/OFF
+# setting supports explicit opt-in and follows standalone toggles.
+set(LIBAI_BUILD_TESTING "AUTO" CACHE STRING "libai native tests: AUTO, ON or OFF")
+set_property(CACHE LIBAI_BUILD_TESTING PROPERTY STRINGS AUTO ON OFF)
+if(PROJECT_IS_TOP_LEVEL)
+  option(BUILD_TESTING "Build and run the native libai tests" OFF)
+endif()
+if(LIBAI_BUILD_TESTING STREQUAL "AUTO")
+  set(libai_testing_enabled OFF)
+  if(PROJECT_IS_TOP_LEVEL AND BUILD_TESTING)
+    set(libai_testing_enabled ON)
+  endif()
+elseif(LIBAI_BUILD_TESTING STREQUAL "ON")
+  set(libai_testing_enabled ON)
+elseif(LIBAI_BUILD_TESTING STREQUAL "OFF")
+  set(libai_testing_enabled OFF)
+else()
+  message(FATAL_ERROR "LIBAI_BUILD_TESTING must be AUTO, ON or OFF")
+endif()
+# Regenerate an empty CTest manifest in standalone builds when tests
+# are switched off; otherwise a previous ON configure leaves stale tests.
+if(PROJECT_IS_TOP_LEVEL)
+  enable_testing()
+endif()
 # The optional native suite needs Tcl; a library-only configure does not.
-option(BUILD_TESTING "Build and run the native libai tests" OFF)
-if(BUILD_TESTING)
+if(libai_testing_enabled)
   if(CMAKE_CROSSCOMPILING)
-    message(FATAL_ERROR "Native libai tests require a native build; use BUILD_TESTING=OFF for cross compilation")
+    message(FATAL_ERROR "Native libai tests require a native build; use LIBAI_BUILD_TESTING=OFF for cross compilation")
   endif()
   find_program(LIBAI_TCLSH NAMES tclsh tclsh9.1 tclsh9.0 tclsh8.6 REQUIRED)
   execute_process(COMMAND "${LIBAI_TCLSH}" "${CMAKE_CURRENT_SOURCE_DIR}/ci/check-native-host.tcl"

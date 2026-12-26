@@ -144,9 +144,32 @@ the CMake extraction logic in this build, so CMake testing does not require
 the make build's awk utility. For multi-configuration generators, pass
 `--config Release` to build/install and `-C Release` to CTest.
 FreeBSD native tests use the same running
-kernel and userland release gate as the make runner. Use
-`BUILD_TESTING=OFF` for cross-compilation, where native executables cannot
-be qualified on the build host.
+kernel and userland release gate as the make runner. For standalone
+builds, `LIBAI_BUILD_TESTING=AUTO` (the default) follows the conventional
+`BUILD_TESTING` switch; explicit `LIBAI_BUILD_TESTING=ON` or `OFF`
+takes precedence. Use `LIBAI_BUILD_TESTING=OFF` for cross-compilation,
+where native executables cannot be qualified on the build host.
+
+### Embedding in another CMake project
+
+The public target also works directly from the build tree:
+
+    add_subdirectory(path/to/libai)
+    target_link_libraries(app PRIVATE libai::libai)
+
+When embedded, the default `LIBAI_BUILD_TESTING=AUTO` does not follow
+the parent's `BUILD_TESTING`: only the parent owns its test suite unless
+the embedding project sets `LIBAI_BUILD_TESTING=ON` explicitly. This
+keeps library-only and cross-compilation configurations independent of
+Tcl and dependency test executables.
+
+`LIBAI_INSTALL` defaults to ON for standalone builds and OFF for embedded
+builds. An embedded project that also distributes the libai package can
+set `LIBAI_INSTALL=ON` before `add_subdirectory` or in its CMake cache.
+With it disabled, libai does not generate or install its package metadata
+and does not constrain the parent's installation layout. If enabled,
+libai's normal relative install destinations and relocation requirements
+apply.
 
 The CMake install additionally exports a relocatable package for downstream
 projects. A consumer can link its own executable against the installed
@@ -541,4 +564,8 @@ The package qualification also builds an independent CMake project
 using `add_subdirectory` and only the public `libai::libai` target,
 checking namespaced headers, header version and linked API behavior.
 It does not rely on an installed libai package or add a runtime
-dependency.
+dependency. The embedding qualification leaves the parent's tests ON,
+checks that its custom install remains isolated, builds a compile-only
+CMake cross-configuration model, rejects an explicit request to run native
+tests in that model, and verifies that the parent can opt into both the
+libai test targets and the libai package install.
