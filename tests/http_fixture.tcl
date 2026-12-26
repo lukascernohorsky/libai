@@ -1,5 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Run the client asynchronously so the Tcl event loop can serve loopback HTTP.
+source [file join [file dirname [file dirname [file normalize [info script]]]] ci freebsd-release.tcl]
+::libai_ci::require_freebsd_release
 proc accept {ch addr port} {
     fconfigure $ch -blocking 0 -translation binary -buffering none
     fileevent $ch readable [list request $ch]

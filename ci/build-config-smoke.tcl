@@ -128,3 +128,33 @@ foreach name {.source-inputs .source-inputs.pending .source-inputs.verify} {
     if {[file exists [file join $build $name]]} {error "Clean left freshness record $name"}
 }
 puts "PASS rebuilt version, header membership changes, direct install and freshness cleanup"
+
+# A deliberately rejecting policy in a disposable copy models a failed
+# host gate. It is not a FreeBSD OS simulation or native qualification.
+foreach name {ci tests} {
+    file copy -- [file join $root $name] $fixture
+}
+set gate [file join $fixture ci freebsd-release.tcl]
+set fd [open $gate a]
+puts $fd {proc ::libai_ci::require_freebsd_release {} {error MODEL_HOST_REJECTED}}
+close $fd
+foreach target {check check-installed check-installed-headers check-pkgconfig} {
+    set absent [file join $work gate-${target}]
+    if {![catch {exec $maker -j2 $target BUILD_DIR=$absent INSTALLED_PREFIX=$prefix TCLSH=[info nameofexecutable] 2>@1} output] ||
+        ![string match {*MODEL_HOST_REJECTED*} $output] || [file exists $absent] ||
+        [string match {*PASS *} $output]} {
+        error "Direct Make target $target did not reject before test work: $output"
+    }
+}
+foreach script {ci/check-pkgconfig.tcl tests/http_fixture.tcl ci/run-native-gated.tcl} {
+    if {![catch {exec [info nameofexecutable] [file join $fixture $script] 2>@1} output] ||
+        ![string match {*MODEL_HOST_REJECTED*} $output]} {
+        error "Direct Tcl test entry point $script did not reject: $output"
+    }
+}
+# Building the library itself has no native-test requirement.
+exec $maker BUILD_DIR=[file join $work library-only] TCLSH=/nonexistent/libai-tclsh all 2>@1
+if {![file isfile [file join $work library-only libai.a]]} {
+    error "A library-only build unexpectedly required Tcl"
+}
+puts "PASS Make and standalone Tcl test entry points reject modeled failed host gate before work; library-only build independent"
