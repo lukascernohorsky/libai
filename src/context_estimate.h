@@ -16,9 +16,41 @@ static inline int libai_estimate_calibrated(size_t bytes,size_t sample_bytes,
 {
     if (!out) return -1;
     *out=0;
-    if (!sample_bytes || !sample_tokens || bytes>((size_t)-1)/sample_tokens) return -1;
-    size_t product=bytes*sample_tokens;
-    *out=product/sample_bytes+(product%sample_bytes!=0);
+    if (!sample_bytes || !sample_tokens) return -1;
+    if (bytes<=SIZE_MAX/sample_tokens) {
+        size_t product=bytes*sample_tokens;
+        *out=product/sample_bytes+(product%sample_bytes!=0);
+        return 0;
+    }
+    /* Long multiply/divide: for each prefix of bytes, maintain the exact
+     * quotient and a remainder smaller than sample_bytes. Doubling or
+     * adding remainders uses subtraction to avoid an overflowing sum.
+     * Only reject if the final rounded quotient cannot fit in size_t. */
+    size_t addq=sample_tokens/sample_bytes, addr=sample_tokens%sample_bytes;
+    size_t q=0,r=0,bit=1;
+    while (bit<=bytes/2) bit*=2;
+    for (;bit;bit>>=1) {
+        size_t carry=r>=sample_bytes-r;
+        r=carry ? r-(sample_bytes-r) : r+r;
+        if (q>(SIZE_MAX-carry)/2) return -1;
+        q=q*2+carry;
+        if (bytes&bit) {
+            if (q>SIZE_MAX-addq) return -1;
+            q+=addq;
+            if (r>=sample_bytes-addr) {
+                r-=sample_bytes-addr;
+                if (q==SIZE_MAX) return -1;
+                ++q;
+            } else {
+                r+=addr;
+            }
+        }
+    }
+    if (r) {
+        if (q==SIZE_MAX) return -1;
+        ++q;
+    }
+    *out=q;
     return 0;
 }
 
@@ -101,7 +133,7 @@ static inline int libai_context_calibration_observe(libai_context_calibration *c
 
 /* Estimate using the ratio of summed measured tokens to summed bytes,
  * not an average of per-sample percentages. No positive calibration
- * gives -1, as does unrepresentable intermediate arithmetic; no estimate is
+ * gives -1, as does an unrepresentable rounded result; no estimate is
  * substituted. This is a heuristic, not a tokenizer, an upper bound or a
  * provider measurement. */
 static inline int libai_context_calibration_estimate(

@@ -62,7 +62,9 @@ int main(void)
         libai_context_warn(model, 896, 128, 0) != 0)
         return 1;
     if (libai_estimate_tokens(17) != 5 ||
-        libai_estimate_calibrated(100, 8, 2, &tokens) || tokens != 25)
+        libai_estimate_calibrated(100, 8, 2, &tokens) || tokens != 25 ||
+        libai_estimate_calibrated(480000, 480000, 128000, &tokens) || tokens != 128000 ||
+        libai_estimate_calibrated(SIZE_MAX, SIZE_MAX, SIZE_MAX, &tokens) || tokens != SIZE_MAX)
         return 1;
     if (libai_provider_capabilities(&provider) != 0)
         return 1;

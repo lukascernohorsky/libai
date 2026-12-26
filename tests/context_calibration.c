@@ -46,7 +46,10 @@ int main(void)
     CHECK(libai_context_calibration_observe(&cal,2,
         (libai_token_usage){1,0,LIBAI_USAGE_INPUT})==-1);
     CHECK(cal.samples==1 && cal.text_bytes==4 && cal.input_tokens==SIZE_MAX);
-    CHECK(libai_context_calibration_estimate(&cal,2,&estimate)==-1 && !estimate);
+    CHECK(!libai_context_calibration_estimate(&cal,2,&estimate) && estimate==SIZE_MAX/2+1);
+    CHECK(libai_context_calibration_estimate(&cal,5,&estimate)==-1 && !estimate);
+    cal=(libai_context_calibration){1,480000,128000};
+    CHECK(!libai_context_calibration_estimate(&cal,480000,&estimate) && estimate==128000);
     CHECK(libai_context_calibration_observe(NULL,2,(libai_token_usage){0})==-1);
     CHECK(libai_context_calibration_estimate(NULL,2,&estimate)==-1 && !estimate);
     CHECK(libai_context_calibration_estimate(&cal,2,NULL)==-1);

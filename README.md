@@ -434,8 +434,10 @@ input is retained, not treated as missing.
 `libai_context_calibration_estimate()` uses the summed tokens/bytes ratio
 and rounds up the result. For example, 25 tokens in 100 bytes and 80 tokens
 in 200 bytes give an estimated 35 tokens per 100 bytes. Unavailable
-calibration or unrepresentable intermediate arithmetic returns -1,
-with no silent fallback. This is not
+calibration or an unrepresentable rounded result returns -1. A portable
+quotient/remainder calculation also handles products wider than size_t,
+including ordinary 128k context estimates on 32-bit systems.
+There is no silent fallback. This is not
 a tokenizer or guaranteed upper bound, and must not substitute for measured
 active-context usage.
 
