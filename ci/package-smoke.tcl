@@ -146,9 +146,65 @@ foreach {label prefix} [list direct $configured staged [file join $stage opt lib
     run ctest --test-dir $consumer -C Release --output-on-failure --no-tests=error
 }
 puts "PASS all four relocated packages; [llength $reference] matching defined global archive symbols"
-# Independent build-tree consumer with no installed libai package path.
+# Independent build-tree consumer: parent-owned tests may be ON and
+# the parent may use an absolute install layout. By default the dependency
+# should neither register its tests nor add its package to parent installs.
 set treeConsumer [file join $work build-tree-consumer]
-run cmake -S tests/cmake-build-consumer -B $treeConsumer -DCMAKE_BUILD_TYPE=Release -DLIBAI_EXPECTED_VERSION=$version
+set parentInclude [file join $work parent-absolute-include]
+run cmake -S tests/cmake-build-consumer -B $treeConsumer -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON -DCMAKE_INSTALL_INCLUDEDIR=$parentInclude -DLIBAI_EXPECTED_VERSION=$version
 run cmake --build $treeConsumer --config Release
 run ctest --test-dir $treeConsumer -C Release --output-on-failure --no-tests=error
-puts "PASS build-tree consumer using public libai::libai target"
+set parentInstall [file join $work parent-install]
+run cmake --install $treeConsumer --config Release --prefix $parentInstall
+if {[glob -tails -directory $parentInstall *] ne {share} ||
+    [glob -tails -directory [file join $parentInstall share] *] ne {libai-embedding-test} ||
+    [glob -tails -directory [file join $parentInstall share libai-embedding-test] *] ne {parent-install.txt} ||
+    [contents [file join $parentInstall share libai-embedding-test parent-install.txt]] ne "parent package\n" ||
+    [file exists $parentInclude]} {
+    error "A library-only dependency unexpectedly changed the parent installation"
+}
+puts "PASS build-tree consumer using public libai::libai target and isolated parent installation"
+
+# Force CMake's cross-compilation configure path with the same system
+# name/compiler. This proves the dependency does not demand native tests;
+# it is compile-only, not a claim about a different target architecture.
+set crossConsumer [file join $work cross-tree-consumer]
+run cmake -S tests/cmake-build-consumer -B $crossConsumer -DCMAKE_SYSTEM_NAME=$::tcl_platform(os) -DBUILD_TESTING=ON -DLIBAI_EXPECTED_VERSION=$version
+run cmake --build $crossConsumer --config Release --target libai_build_consumer
+set crossReject [file join $work cross-native-test-reject]
+if {![catch {exec cmake -S tests/cmake-build-consumer -B $crossReject -DCMAKE_SYSTEM_NAME=$::tcl_platform(os) -DBUILD_TESTING=ON -DLIBAI_BUILD_TESTING=ON -DLIBAI_EXPECTED_VERSION=$version 2>@1} output] ||
+    ![string match {*Native libai tests require a native build*} $output]} {
+    error "Explicit native test opt-in in a cross build accepted or failed for wrong reason: $output"
+}
+puts "PASS embedded cross-model build and explicit native-test rejection (no target execution)"
+
+# Parent projects can request the actual libai package and native test
+# targets explicitly. Build only the consumer; no native network tests.
+set optIn [file join $work embedded-opt-in]
+set optInInstall [file join $work embedded-opt-in-install]
+run cmake -S tests/cmake-build-consumer -B $optIn -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON -DLIBAI_BUILD_TESTING=ON -DLIBAI_EXPECT_DEPENDENCY_TESTS=ON -DLIBAI_INSTALL=ON -DCMAKE_INSTALL_LIBDIR=lib -DCMAKE_INSTALL_INCLUDEDIR=include -DCMAKE_INSTALL_DOCDIR=share/doc/libai -DLIBAI_EXPECTED_VERSION=$version
+run cmake --build $optIn --config Release --target libai_build_consumer
+run cmake --install $optIn --config Release --prefix $optInInstall
+if {[verify $optInInstall lib include share/doc/libai] ne $reference ||
+    ![file isfile [file join $optInInstall lib cmake libai libaiConfig.cmake]] ||
+    ![file isfile [file join $optInInstall share libai-embedding-test parent-install.txt]]} {
+    error "Explicit embedded package opt-in differs"
+}
+puts "PASS explicit embedded native-test and package opt-in"
+
+# Legacy standalone BUILD_TESTING remains a live switch in AUTO mode.
+# Reconfiguring OFF must remove old CTest registrations, not merely stop
+# building their executables. CTest is used in list-only mode here.
+set testSwitch [file join $work standalone-test-switch]
+run cmake -S . -B $testSwitch -DBUILD_TESTING=ON
+set testList [exec ctest --test-dir $testSwitch -N 2>@1]
+if {![regexp {Total Tests: ([1-9][0-9]*)} $testList] ||
+    ![string match {*native-public_api*} $testList]} {
+    error "Legacy BUILD_TESTING did not register the native tests"
+}
+run cmake -S . -B $testSwitch -DBUILD_TESTING=OFF
+set testList [exec ctest --test-dir $testSwitch -N 2>@1]
+if {![regexp {Total Tests: 0([^0-9]|$)} $testList]} {
+    error "Disabled standalone testing left stale CTest registrations"
+}
+puts "PASS legacy standalone test switch removed stale CTest registrations"

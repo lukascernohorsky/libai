@@ -1,10 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
 cmake_minimum_required(VERSION 3.21)
 project(libai_build_tree_consumer LANGUAGES C)
-# Test a separate project's add_subdirectory integration. Consumer
-# includes and linker dependencies must come from the public target.
-set(BUILD_TESTING OFF)
+# The embedding project's test suite is enabled independently. libai
+# must not register its tests unless the namespaced opt-in requests it.
+include(CTest)
 add_subdirectory(../.. libai-build)
+if(LIBAI_EXPECT_DEPENDENCY_TESTS)
+  if(NOT TARGET test_public_api)
+    message(FATAL_ERROR "Explicit libai test opt-in did not register the tests")
+  endif()
+elseif(TARGET test_public_api)
+  message(FATAL_ERROR "Dependency unexpectedly registered libai tests")
+endif()
 add_executable(libai_build_consumer ../public_api.c)
 set_target_properties(libai_build_consumer PROPERTIES C_STANDARD 17 C_STANDARD_REQUIRED ON C_EXTENSIONS OFF)
 target_compile_definitions(libai_build_consumer PRIVATE LIBAI_TEST_INSTALLED_HEADERS
@@ -15,5 +22,8 @@ if(MSVC)
 else()
   target_compile_options(libai_build_consumer PRIVATE -UNDEBUG)
 endif()
-enable_testing()
-add_test(NAME build-tree-public-api COMMAND libai_build_consumer)
+if(BUILD_TESTING)
+  add_test(NAME build-tree-public-api COMMAND libai_build_consumer)
+endif()
+file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/parent-install.txt" "parent package\n")
+install(FILES "${CMAKE_CURRENT_BINARY_DIR}/parent-install.txt" DESTINATION share/libai-embedding-test)
