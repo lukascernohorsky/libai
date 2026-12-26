@@ -527,3 +527,5 @@ lists unchanged. The two buffer pairs and input response must be
 disjoint. Size the spare using the measured response requirements if
 necessary. Rebuild maps and restore an independently saved ID after a
 successful refresh. This is purely an offline operation.
+
+CMake regenerates the build-tree namespaced public-header copies on reconfigure. The generated inventory removes obsolete managed header copies after a source header disappears, preserving unrelated files in the build directory. The package qualification tests this against a separate source copy. Installed header contents, API and runtime dependencies are unchanged.

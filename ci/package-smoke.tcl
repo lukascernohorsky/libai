@@ -87,6 +87,38 @@ foreach invalid {/outside ../outside} {
     if {![catch {exec cmake -S . -B $bad -DCMAKE_INSTALL_DOCDIR=$invalid 2>@1} output] ||
         ![string match {*CMAKE_INSTALL_DOCDIR must be a nonempty relative path*} $output]} {error "Invalid docdir accepted or failed for wrong reason: $output"}
 }
+# Exercise real CMake reconfiguration on an isolated source copy.
+# Removing a synthetic public header must remove its generated copy,
+# not unrelated files in the build-tree include directory.
+set fixture [file join $work header-fixture]
+file mkdir $fixture
+foreach name {CMakeLists.txt cmake src libai.pc.in LICENSE} {
+    file copy -- [file join $root $name] $fixture
+}
+set fixtureBuild [file join $work header-fixture-build]
+set added [file join $fixture src temporary_fixture.h]
+set fd [open $added w]
+puts $fd {#define LIBAI_FIXTURE_VALUE 42}
+close $fd
+run cmake -S $fixture -B $fixtureBuild -DBUILD_TESTING=OFF
+set generated [file join $fixtureBuild include libai temporary_fixture.h]
+if {[contents $generated] ne [contents $added]} {error "Generated header differs"}
+set unrelated [file join $fixtureBuild include libai unrelated.txt]
+set fd [open $unrelated w]; puts $fd {unrelated fixture}; close $fd
+file delete -- $added
+run cmake -S $fixture -B $fixtureBuild -DBUILD_TESTING=OFF
+if {[file exists $generated] || [contents $unrelated] ne "unrelated fixture\n"} {
+    error "Generated header cleanup did not preserve the exact scope"
+}
+set expected [lsort [glob -tails -directory [file join $fixture src] *.h]]
+set actual [lsort [glob -tails -directory [file join $fixtureBuild include libai] *.h]]
+if {$actual ne $expected} {error "Reconfigured build-tree headers differ"}
+foreach header $expected {
+    if {[contents [file join $fixture src $header]] ne [contents [file join $fixtureBuild include libai $header]]} {
+        error "Reconfigured header differs: $header"
+    }
+}
+puts "PASS removed generated header, preserved unrelated file and exact remaining header inventory"
 run cmake -S . -B $build -DBUILD_TESTING=OFF -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=$configured -DCMAKE_INSTALL_LIBDIR=$libdir -DCMAKE_INSTALL_INCLUDEDIR=$incdir -DCMAKE_INSTALL_DOCDIR=$docdir
 run cmake --build $build --config Release
 run cmake --install $build --config Release
