@@ -23,7 +23,9 @@ test policy. The portable test runner checks the actual running kernel
 with `freebsd-version -r` and the installed userland with
 `freebsd-version -u`. Both must meet the minimum, and the runner fails
 if either version or its qualification cannot be established. Other OS
-test paths are unchanged.
+test paths are unchanged. The documented direct make test and installed
+consumer targets apply the same gate before compiling or executing tests.
+Library-only builds and installation do not require Tcl.
 On the qualifying FreeBSD release with Tcl 8.6 installed as `tclsh8.6`,
 use `pkg install curl pkgconf tcl86` and
 `make check TCLSH=tclsh8.6`. No provider process is needed for these tests.
@@ -155,8 +157,10 @@ pass, not a filtered CTest run. Version metadata regression tests exercise
 the CMake extraction logic in this build, so CMake testing does not require
 the make build's awk utility. For multi-configuration generators, pass
 `--config Release` to build/install and `-C Release` to CTest.
-FreeBSD native tests use the same running
-kernel and userland release gate as the make runner. For standalone
+FreeBSD native tests use the same running kernel and userland release
+gate as the make runner at configure time and again for each CTest
+entry point, including filtered runs. Running raw test binaries directly
+is not a supported qualification entry point. For standalone
 builds, `LIBAI_BUILD_TESTING=AUTO` (the default) follows the conventional
 `BUILD_TESTING` switch; explicit `LIBAI_BUILD_TESTING=ON` or `OFF`
 takes precedence. Use `LIBAI_BUILD_TESTING=OFF` for cross-compilation,

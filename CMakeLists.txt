@@ -226,7 +226,9 @@ if(libai_testing_enabled)
         COMMAND "${LIBAI_TCLSH}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/http_fixture.tcl"
                 "$<TARGET_FILE:${target}>")
     else()
-      add_test(NAME "${libai_test_name_prefix}${name}" COMMAND "$<TARGET_FILE:${target}>")
+      add_test(NAME "${libai_test_name_prefix}${name}"
+        COMMAND "${LIBAI_TCLSH}" "${CMAKE_CURRENT_SOURCE_DIR}/ci/run-native-gated.tcl"
+                "$<TARGET_FILE:${target}>")
     endif()
   endforeach()
   add_test(NAME "${libai_test_name_prefix}tcl" COMMAND "${LIBAI_TCLSH}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/native.test")

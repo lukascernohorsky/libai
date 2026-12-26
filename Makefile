@@ -101,7 +101,9 @@ $(BUILD_DIR)/sse.o: src/sse.c $(HEADERS)
 	mkdir -p "$(BUILD_DIR)"
 	$(CC) $(CPPFLAGS) $(CFLAGS) -std=c17 -Wall -Wextra -Isrc `$(PKG_CONFIG) --cflags libcurl` -c src/sse.c -o "$@"
 
-check: all
+check:
+	$(TCLSH) ci/check-native-host.tcl
+	$(MAKE) all
 	@set -e; for src in tests/*.c; do \
 	  name=`basename "$$src" .c`; bin="$(BUILD_DIR)/test_$$name"; \
 	  $(CC) $(CPPFLAGS) $(CFLAGS) -std=c17 -Isrc "$$src" "$(BUILD_DIR)/libai.a" $(LDFLAGS) `$(PKG_CONFIG) --libs libcurl` -UNDEBUG -o "$$bin"; \
@@ -127,6 +129,7 @@ install:
 # A staged consumer must not get its headers or archive from the source tree.
 # Do not pass DESTDIR here: BSD make treats it as a compiler sysroot.
 check-installed:
+	$(TCLSH) ci/check-native-host.tcl
 	test -n "$(INSTALLED_PREFIX)"
 	mkdir -p "$(BUILD_DIR)"
 	$(CC) $(CPPFLAGS) $(CFLAGS) -std=c17 -DLIBAI_TEST_INSTALLED_HEADERS -I"$(INSTALLED_PREFIX)/$(INSTALLED_INCLUDEDIR)" tests/public_api.c "$(INSTALLED_PREFIX)/$(INSTALLED_LIBDIR)/libai.a" $(LDFLAGS) `$(PKG_CONFIG) --libs libcurl` -UNDEBUG -o "$(BUILD_DIR)/test_installed_public_api"
@@ -135,6 +138,7 @@ check-installed:
 # Verify all installed headers are self-contained and have effective
 # include guards, without supplying the source tree as an include path.
 check-installed-headers:
+	$(TCLSH) ci/check-native-host.tcl
 	test -n "$(INSTALLED_PREFIX)"
 	@set -e; for src in src/*.h; do \
 	  name=`basename "$$src"`; test -f "$(INSTALLED_PREFIX)/$(INSTALLED_INCLUDEDIR)/libai/$$name"; \

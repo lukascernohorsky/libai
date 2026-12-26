@@ -300,3 +300,24 @@ if {![regexp {Total Tests: 0([^0-9]|$)} $testList]} {
     error "Disabled standalone testing left stale CTest registrations"
 }
 puts "PASS legacy standalone test switch removed stale CTest registrations"
+
+# A previously configured native build must still validate the host at
+# test execution time. Use only a disposable source copy and an ordinary
+# selected non-network executable; this is a failure model, not an OS test.
+foreach name {ci tests} {
+    file copy -- [file join $root $name] $fixture
+}
+set runtimeGateBuild [file join $work runtime-host-gate]
+run cmake -S $fixture -B $runtimeGateBuild -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON
+run cmake --build $runtimeGateBuild --config Release --target test_json
+run ctest --test-dir $runtimeGateBuild -C Release -R {^native-json$} --output-on-failure --no-tests=error
+set gate [file join $fixture ci freebsd-release.tcl]
+set fd [open $gate a]
+puts $fd {proc ::libai_ci::require_freebsd_release {} {error MODEL_HOST_REJECTED}}
+close $fd
+if {![catch {exec ctest --test-dir $runtimeGateBuild -C Release -R {^native-json$} --output-on-failure --no-tests=error 2>@1} output] ||
+    ![string match {*MODEL_HOST_REJECTED*} $output] ||
+    ![string match {*0% tests passed, 1 tests failed out of 1*} $output]} {
+    error "CTest runtime host failure did not reject the selected test: $output"
+}
+puts "PASS already-configured CTest rejects modeled failed runtime host gate without reconfigure"

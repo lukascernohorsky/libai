@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 # Test-only consumer: preserve pkg-config's quoted/escaped argument boundaries.
 # Do not evaluate pkg-config output as shell code.
+source [file join [file dirname [file normalize [info script]]] freebsd-release.tcl]
+::libai_ci::require_freebsd_release
 proc words {input} {
     set result {}; set word ""; set quote ""; set started 0
     set escape 0

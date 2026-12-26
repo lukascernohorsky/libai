@@ -22,7 +22,7 @@ proc run {args} {
 }
 set env(LIBAI_BUILD_DIR) $builddir
 unset -nocomplain env(LIBAI_TEST_CMAKE)
-run $make BUILD_DIR=$builddir check
+run $make BUILD_DIR=$builddir TCLSH=[info nameofexecutable] check
 run [info nameofexecutable] tests/native.test
 if {$stage ne {}} {
     run $make BUILD_DIR=$builddir install DESTDIR=$stage PREFIX=/usr/local
@@ -37,7 +37,7 @@ if {$stage ne {}} {
     }
     if {$source ne $installed} {error "Installed LICENSE differs from source"}
     puts "PASS byte-identical installed LICENSE"
-    run $make BUILD_DIR=$builddir check-installed INSTALLED_PREFIX=[file join $stage usr local]
-    run $make BUILD_DIR=$builddir check-installed-headers INSTALLED_PREFIX=[file join $stage usr local]
-    run $make BUILD_DIR=$builddir check-pkgconfig INSTALLED_PREFIX=[file join $stage usr local]
+    run $make BUILD_DIR=$builddir TCLSH=[info nameofexecutable] check-installed INSTALLED_PREFIX=[file join $stage usr local]
+    run $make BUILD_DIR=$builddir TCLSH=[info nameofexecutable] check-installed-headers INSTALLED_PREFIX=[file join $stage usr local]
+    run $make BUILD_DIR=$builddir TCLSH=[info nameofexecutable] check-pkgconfig INSTALLED_PREFIX=[file join $stage usr local]
 }
