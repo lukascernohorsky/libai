@@ -17,9 +17,9 @@ proc read_bytes {path} {
     set c [open $path rb]
     try {return [read $c]} finally {close $c}
 }
-proc run_phase {label flags cppflags count} {
+proc run_phase {label flags cppflags count {extra {}}} {
     global maker build members
-    set output [exec $maker BUILD_DIR=$build "CFLAGS=$flags" "CPPFLAGS=$cppflags" all 2>@1]
+    set output [exec $maker BUILD_DIR=$build "CFLAGS=$flags" "CPPFLAGS=$cppflags" {*}$extra all 2>@1]
     set compiled {}
     foreach line [split $output \n] {
         if {[regexp { -c src/([a-z_]+)\.c( |$)} $line -> member]} {lappend compiled $member}
@@ -199,10 +199,55 @@ file delete -- [file join $build .source-inputs]
 reject_stale_stage [file join $work missing-stamp-stage]
 run_phase missing-stamp -O2 {} 11
 exec $maker BUILD_DIR=$build clean
-foreach name {.source-inputs .source-inputs.pending .source-inputs.verify .build-outputs .build-outputs.pending .build-outputs.verify} {
+foreach name {.source-inputs .source-inputs.pending .source-inputs.verify .build-outputs .build-outputs.pending .build-outputs.verify .install-layout .install-layout.pending} {
     if {[file exists [file join $build $name]]} {error "Clean left freshness record $name"}
 }
 puts "PASS rebuilt version, header membership changes, direct install and freshness cleanup"
+
+# Match the ordinary Make install layout to relocatable pkg-config metadata.
+# A genuine layout switch must not rebuild unchanged compiler objects.
+cd $root
+set build [file join $work layout-build]
+set layout {INSTALL_LIBDIR=lib/x86_64-linux-gnu INSTALL_INCLUDEDIR=headers INSTALL_DOCDIR=docs/libai}
+set before [run_phase layout-default -O2 {} 11]
+set archive [read_bytes [file join $build libai.a]]
+set defPC [read_bytes [file join $build libai.pc]]
+if {[run_phase layout-custom -O2 {} 0 $layout] ne $before ||
+    [read_bytes [file join $build libai.a]] ne $archive} {error "Layout switch rebuilt objects"}
+set pc [read_bytes [file join $build libai.pc]]
+if {$pc eq $defPC || [string first {prefix=${pcfiledir}/../../..} $pc] != 0 ||
+    [string first {libdir=${prefix}/lib/x86_64-linux-gnu} $pc] < 0 ||
+    [string first {includedir=${prefix}/headers} $pc] < 0} {error "Layout pkg-config metadata differs"}
+run_phase layout-custom-noop -O2 {} 0 $layout
+set custom [file join $work layout-stage]
+set wrong [file join $work layout-mismatch]
+if {![catch {exec $maker BUILD_DIR=$build install DESTDIR=$wrong PREFIX=/opt/libai 2>@1} output] ||
+    ![string match {*Requested install layout differs from build*} $output] || [file exists $wrong]} {
+    error "Mismatched layout staging was accepted: $output"
+}
+exec $maker BUILD_DIR=$build {*}$layout install DESTDIR=$custom PREFIX=/opt/libai
+set relocated [file join $work relocated-layout]
+file rename [file join $custom opt libai] $relocated
+if {[file exists [file join $custom opt libai]] ||
+    [read_bytes [file join $relocated lib x86_64-linux-gnu libai.a]] ne $archive ||
+    [read_bytes [file join $relocated docs libai LICENSE]] ne [read_bytes [file join $root LICENSE]] ||
+    [read_bytes [file join $relocated lib x86_64-linux-gnu pkgconfig libai.pc]] ne $pc} {error "Incorrect relocated package"}
+exec $maker BUILD_DIR=$build INSTALLED_PREFIX=$relocated INSTALLED_LIBDIR=lib/x86_64-linux-gnu INSTALLED_INCLUDEDIR=headers check-installed check-installed-headers check-pkgconfig
+set directLayout [file join $work layout-direct]
+exec $maker BUILD_DIR=$build CFLAGS=-O2 CPPFLAGS= {*}$layout install PREFIX=$directLayout
+if {[read_bytes [file join $directLayout lib x86_64-linux-gnu libai.a]] ne $archive ||
+    [read_bytes [file join $directLayout docs libai LICENSE]] ne [read_bytes [file join $root LICENSE]]} {error "Incorrect direct custom installation"}
+foreach bad {{} /absolute ../outside lib/../outside lib//nested . lib/. lib/} {
+    set invalid [file join $work invalid-layout]
+    if {![catch {exec $maker BUILD_DIR=$invalid "INSTALL_LIBDIR=$bad" all 2>@1} output] ||
+        ![string match {*Install directories must be simple relative paths inside PREFIX*} $output] || [file exists $invalid]} {
+        error "Invalid layout accepted: $bad ($output)"
+    }
+}
+if {[run_phase layout-default-again -O2 {} 0] ne $before ||
+    [read_bytes [file join $build libai.a]] ne $archive ||
+    [read_bytes [file join $build libai.pc]] ne $defPC} {error "Default layout was not restored"}
+puts "PASS Make nested installation layout, mismatch rejection, relocated consumers, direct install and metadata-only switches"
 
 # Qualify a real installed libcurl development package through a relocated
 # pkg-config file whose prefix contains a space. The symlinks refer only
@@ -244,6 +289,19 @@ try {
     exec $maker BUILD_DIR=$build INSTALLED_PREFIX=$consumer check-installed
     puts "PASS relocated native libcurl development paths with spaces, actual archive and installed consumer"
     run_phase spaced-curl-noop -O2 {} 0
+    # Model an older installed development package using the actual native
+    # pkg-config parser, but do not compile or execute against that fixture.
+    if {![regsub -line {^Version:.*$} $pc {Version: 7.61.0} older]} {error "Missing libcurl version"}
+    set fd [open $pcfile wb]; puts -nonewline $fd $older; close $fd
+    if {[exec pkg-config --modversion libcurl] ne "7.61.0"} {error "Wrong version fixture"}
+    set lowBuild [file join $work old-libcurl-build]
+    if {![catch {exec $maker BUILD_DIR=$lowBuild all 2>@1} output] ||
+        ![string match {*libcurl 7.62 or newer is required*} $output] ||
+        [file exists [file join $lowBuild libai.a]] || [llength [glob -nocomplain -directory $lowBuild *.o]]} {
+        error "Older libcurl accepted or compilation started: $output"
+    }
+    set fd [open $pcfile wb]; puts -nonewline $fd $pc; close $fd
+    puts "PASS actual pkg-config older libcurl rejected before compilation"
 } finally {
     if {$hadPCPath} {set env(PKG_CONFIG_PATH) $oldPCPath} else {unset env(PKG_CONFIG_PATH)}
 }

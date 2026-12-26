@@ -5,7 +5,7 @@ set -eu
 [ "$#" -eq 1 ] || exit 2
 LC_ALL=C
 export LC_ALL
-for name in libai.a libai.pc; do
+for name in libai.a libai.pc .install-layout; do
     test -f "$1/$name" && test -s "$1/$name" || exit 1
     sum=$(cksum < "$1/$name") || exit 1
     printf '%s  %s\n' "$sum" "$name"

@@ -238,10 +238,23 @@ are rejected to keep the CMake and pkg-config metadata relocatable.
 The generated pkg-config file is installed at `<libdir>/pkgconfig/libai.pc`;
 its relative prefix adjusts to the chosen directory layout. Moving the
 complete install tree to another writable prefix preserves both metadata
-formats. The plain make installation continues to use `lib` and `include`
-and supplies pkg-config metadata. Both installation methods distribute the
+formats. Plain Make defaults to `lib`, `include` and `share/doc/libai` and
+supplies pkg-config metadata. Use relative `INSTALL_LIBDIR`,
+`INSTALL_INCLUDEDIR` and `INSTALL_DOCDIR` overrides for a different layout:
+
+    make INSTALL_LIBDIR=lib/x86_64-linux-gnu INSTALL_INCLUDEDIR=headers INSTALL_DOCDIR=docs/libai
+    make INSTALL_LIBDIR=lib/x86_64-linux-gnu INSTALL_INCLUDEDIR=headers INSTALL_DOCDIR=docs/libai install DESTDIR="$PWD/stage" PREFIX=/usr/local
+
+Use the same options for the build and staging commands; inconsistent
+layouts are rejected before writing to the destination. Switching only the
+layout on a current build updates package metadata and preserves the
+compiled archive. Make accepts simple nonempty relative paths without
+parent or empty components. Consumers can verify alternate directories
+using `INSTALLED_LIBDIR` and `INSTALLED_INCLUDEDIR`; those are consumer
+settings, not installation destinations. The native Make build, like CMake,
+requires libcurl 7.62 or newer. Both installation methods distribute the
 unchanged Apache-2.0 LICENSE under `share/doc/libai/LICENSE` by default;
-CMake uses its configured relative documentation directory.
+custom layouts place it under their configured documentation directory.
 
 The Native make CI runs the package comparison once in its existing GNU lane (no extra runner).
 For local qualification of the three equivalent package build systems,
