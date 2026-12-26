@@ -33,3 +33,16 @@ if(DEFINED LIBAI_CHECK_ARCHIVE)
     message(FATAL_ERROR "libai build receipt missing; build before installation")
   endif()
 endif()
+
+
+# Install only into compatible public-header inventories. Never delete
+# files from a user's existing prefix or silently leave older public APIs.
+function(libai_check_installed_headers root destination)
+  file(GLOB installed LIST_DIRECTORIES true "${destination}/*.h")
+  foreach(path IN LISTS installed)
+    get_filename_component(name "${path}" NAME)
+    if(NOT EXISTS "${root}/src/${name}" OR IS_DIRECTORY "${path}")
+      message(FATAL_ERROR "Unexpected installed libai header: ${path}; use a fresh package prefix or remove the obsolete package first")
+    endif()
+  endforeach()
+endfunction()

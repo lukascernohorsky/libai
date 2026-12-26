@@ -181,9 +181,28 @@ run cmake --install $fixtureBuild --config Release --prefix $addedStage
 if {[contents [file join $addedStage include libai temporary_fixture.h]] ne [contents $added]} {
     error "Rebuilt package omitted added header"
 }
+set obsoleteHeader [file join $addedStage include libai temporary_fixture.h]
+set unrelated [file join $addedStage include libai keep.txt]
+set fd [open $unrelated w]; puts $fd keep; close $fd
+set addedArchive [contents [file join $addedStage lib libai.a]]
+set addedPC [contents [file join $addedStage lib pkgconfig libai.pc]]
+set addedHeader [contents $obsoleteHeader]
+run cmake --install $fixtureBuild --config Release --prefix $addedStage
 file delete -- $added
 staleInstall $fixtureBuild $addedStage {*build inputs changed*}
 run cmake --build $fixtureBuild --config Release
+staleInstall $fixtureBuild $addedStage {*Unexpected installed libai header:*temporary_fixture.h*}
+set env(DESTDIR) $work
+try {staleInstall $fixtureBuild /freshness-added {*Unexpected installed libai header:*temporary_fixture.h*}} finally {unset env(DESTDIR)}
+if {[contents [file join $addedStage lib libai.a]] ne $addedArchive ||
+    [contents [file join $addedStage lib pkgconfig libai.pc]] ne $addedPC ||
+    [contents $obsoleteHeader] ne $addedHeader || [contents $unrelated] ne "keep\n"} {
+    error "Rejected upgrade modified the prior package or unrelated file"
+}
+# The standard direct Make verification also rejects the obsolete header.
+if {![catch {exec gmake INSTALLED_PREFIX=$addedStage check-installed-headers 2>@1} output] ||
+    ![string match {*Unexpected installed libai header:*temporary_fixture.h*} $output]} {error "Header inventory test did not reject stale public API: $output"}
+puts "PASS CMake direct/DESTDIR upgrades reject obsolete headers before modifying prior package"
 set removedStage [file join $work freshness-removed]
 run cmake --install $fixtureBuild --config Release --prefix $removedStage
 if {[file exists [file join $removedStage include libai temporary_fixture.h]]} {error "Removed header was installed"}

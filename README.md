@@ -55,7 +55,13 @@ The make build records a local checksum inventory of source and package
 inputs. Changes in contents or header membership invalidate the build
 even if timestamps are unchanged. Staged installation refuses missing or
 changed inputs before writing to the destination; rerun `make all`
-without DESTDIR, then stage again. This is a freshness check, not a
+without DESTDIR, then stage again. Both Make and CMake installation reject
+a prefix containing obsolete public libai headers before copying package files.
+Use a fresh staging prefix or remove the previous package through its package
+manager; no existing header is automatically deleted. Same-version reinstalls
+and additions of new public headers are allowed. The installed-header test
+checks exact public header membership and bytes before compiling each header.
+This is a freshness check, not a
 cryptographic signature.
 Use simple directory paths without spaces or shell metacharacters
 for make targets. `make BUILD_DIR=../libai-debug clean` removes only the
