@@ -21,6 +21,12 @@ add_library(libai::libai ALIAS libai)
 set_target_properties(libai PROPERTIES OUTPUT_NAME ai)
 target_compile_features(libai PUBLIC c_std_17)
 target_link_libraries(libai PUBLIC CURL::libcurl)
+# Check the effective C preprocessor version against the exact package
+# metadata in a normal production translation unit, including cross builds.
+target_compile_definitions(libai PRIVATE
+  "LIBAI_EXPECT_VERSION_MAJOR=${PROJECT_VERSION_MAJOR}"
+  "LIBAI_EXPECT_VERSION_MINOR=${PROJECT_VERSION_MINOR}"
+  "LIBAI_EXPECT_VERSION_PATCH=${PROJECT_VERSION_PATCH}")
 if(MSVC)
   target_compile_options(libai PRIVATE /W4)
 else()

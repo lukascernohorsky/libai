@@ -98,6 +98,12 @@ The build generates `libai.pc` from the [template](libai.pc.in) under
 the selected build directory, using the literal API version components
 in the [public version header](src/version.h). Installation copies it
 under `lib/pkgconfig`. There is only one source of version numbers.
+Both build systems accept ordinary whitespace around preprocessor
+directives and reject duplicate definitions or explicit undefines. The
+normal production compiler checks the effective API version against the
+metadata's literal version components, including cross-compilation; an
+inactive definition or conflicting compiler macro cannot silently produce
+a package for a different version.
 Its prefix is relative to the installed metadata location, so a staged or
 non-default prefix works without embedding the original build directory
 or the staging path. The pkg-config test independently discovers that

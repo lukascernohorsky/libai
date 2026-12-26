@@ -187,6 +187,22 @@ run cmake -S tests/cmake-consumer -B [file join $work freshness-consumer] -DCMAK
 run cmake --build [file join $work freshness-consumer] --config Release
 run ctest --test-dir [file join $work freshness-consumer] -C Release --output-on-failure --no-tests=error
 puts "PASS CMake same-mtime version change rejects direct/DESTDIR/configure-only staging and rebuilt package version agrees"
+# Inactive literal definitions can be visible to a text parser while the
+# effective C compiler sees a different version. Exercise the real build.
+set inactive [regsub {(?m)^#define LIBAI_API_VERSION_PATCH [0-9]+$} $changed {#if 0\n&\n#endif}]
+set inactive [string map [list {\n} "\n"] $inactive]
+set fd [open $fixtureVersion wb]; puts -nonewline $fd $inactive; close $fd
+set mismatchBuild [file join $work effective-version-build]
+run cmake -S $fixture -B $mismatchBuild -DBUILD_TESTING=OFF -DCMAKE_BUILD_TYPE=Release "-DCMAKE_C_FLAGS=-DLIBAI_API_VERSION_PATCH=[expr {$patch+2}]"
+if {![catch {exec cmake --build $mismatchBuild --config Release 2>@1} output] ||
+    ![string match {*libai build metadata and C API patch version differ*} $output]} {
+    error "Mismatched effective C version accepted or wrong diagnostic: $output"
+}
+set mismatchStage [file join $work effective-version-stage]
+if {![catch {exec cmake --install $mismatchBuild --config Release --prefix $mismatchStage 2>@1}] ||
+    [file exists $mismatchStage]} {error "Failed C version check permitted staging"}
+set fd [open $fixtureVersion wb]; puts -nonewline $fd $changed; close $fd
+puts "PASS CMake production C compiler rejects effective version mismatch before staging"
 # Valid package metadata from the previous release or a different
 # install layout must not be mixed with this configuration's archive.
 set oldConfigVersion [contents [file join $originalStage lib cmake libai libaiConfigVersion.cmake]]
