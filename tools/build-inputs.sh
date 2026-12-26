@@ -5,4 +5,4 @@
 set -eu
 LC_ALL=C
 export LC_ALL
-cksum Makefile tools/api-version.awk tools/build-inputs.sh tools/check-installed-header-inventory.sh libai.pc.in LICENSE src/*.c src/*.h
+cksum Makefile tools/api-version.awk tools/build-inputs.sh tools/check-installed-header-inventory.sh tools/run-with-pkg-flags.sh libai.pc.in LICENSE src/*.c src/*.h

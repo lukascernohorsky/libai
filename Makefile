@@ -59,54 +59,55 @@ $(BUILD_DIR)/libai.a: $(OBJECTS)
 
 $(BUILD_DIR)/chat_request.o: src/chat_request.c $(HEADERS)
 	mkdir -p "$(BUILD_DIR)"
-	$(CC) $(CPPFLAGS) $(CFLAGS) -std=c17 -Wall -Wextra -Isrc `$(PKG_CONFIG) --cflags libcurl` -c src/chat_request.c -o "$@"
+	set -e; flags=$$($(PKG_CONFIG) --cflags libcurl); sh tools/run-with-pkg-flags.sh "$$flags" $(CC) $(CPPFLAGS) $(CFLAGS) -std=c17 -Wall -Wextra -Isrc -c src/chat_request.c -o "$@"
 
 $(BUILD_DIR)/http.o: src/http.c $(HEADERS)
 	mkdir -p "$(BUILD_DIR)"
-	$(CC) $(CPPFLAGS) $(CFLAGS) -std=c17 -Wall -Wextra -Isrc `$(PKG_CONFIG) --cflags libcurl` -c src/http.c -o "$@"
+	set -e; flags=$$($(PKG_CONFIG) --cflags libcurl); sh tools/run-with-pkg-flags.sh "$$flags" $(CC) $(CPPFLAGS) $(CFLAGS) -std=c17 -Wall -Wextra -Isrc -c src/http.c -o "$@"
 
 $(BUILD_DIR)/json.o: src/json.c $(HEADERS)
 	mkdir -p "$(BUILD_DIR)"
-	$(CC) $(CPPFLAGS) $(CFLAGS) -std=c17 -Wall -Wextra -Isrc `$(PKG_CONFIG) --cflags libcurl` -c src/json.c -o "$@"
+	set -e; flags=$$($(PKG_CONFIG) --cflags libcurl); sh tools/run-with-pkg-flags.sh "$$flags" $(CC) $(CPPFLAGS) $(CFLAGS) -std=c17 -Wall -Wextra -Isrc -c src/json.c -o "$@"
 
 $(BUILD_DIR)/llama_json.o: src/llama_json.c $(HEADERS)
 	mkdir -p "$(BUILD_DIR)"
-	$(CC) $(CPPFLAGS) $(CFLAGS) -std=c17 -Wall -Wextra -Isrc `$(PKG_CONFIG) --cflags libcurl` -c src/llama_json.c -o "$@"
+	set -e; flags=$$($(PKG_CONFIG) --cflags libcurl); sh tools/run-with-pkg-flags.sh "$$flags" $(CC) $(CPPFLAGS) $(CFLAGS) -std=c17 -Wall -Wextra -Isrc -c src/llama_json.c -o "$@"
 
 $(BUILD_DIR)/llama_provider.o: src/llama_provider.c $(HEADERS)
 	mkdir -p "$(BUILD_DIR)"
-	$(CC) $(CPPFLAGS) $(CFLAGS) -std=c17 -Wall -Wextra -Isrc `$(PKG_CONFIG) --cflags libcurl` -c src/llama_provider.c -o "$@"
+	set -e; flags=$$($(PKG_CONFIG) --cflags libcurl); sh tools/run-with-pkg-flags.sh "$$flags" $(CC) $(CPPFLAGS) $(CFLAGS) -std=c17 -Wall -Wextra -Isrc -c src/llama_provider.c -o "$@"
 
 $(BUILD_DIR)/ndjson.o: src/ndjson.c $(HEADERS)
 	mkdir -p "$(BUILD_DIR)"
-	$(CC) $(CPPFLAGS) $(CFLAGS) -std=c17 -Wall -Wextra -Isrc `$(PKG_CONFIG) --cflags libcurl` -c src/ndjson.c -o "$@"
+	set -e; flags=$$($(PKG_CONFIG) --cflags libcurl); sh tools/run-with-pkg-flags.sh "$$flags" $(CC) $(CPPFLAGS) $(CFLAGS) -std=c17 -Wall -Wextra -Isrc -c src/ndjson.c -o "$@"
 
 $(BUILD_DIR)/ollama_json.o: src/ollama_json.c $(HEADERS)
 	mkdir -p "$(BUILD_DIR)"
-	$(CC) $(CPPFLAGS) $(CFLAGS) -std=c17 -Wall -Wextra -Isrc `$(PKG_CONFIG) --cflags libcurl` -c src/ollama_json.c -o "$@"
+	set -e; flags=$$($(PKG_CONFIG) --cflags libcurl); sh tools/run-with-pkg-flags.sh "$$flags" $(CC) $(CPPFLAGS) $(CFLAGS) -std=c17 -Wall -Wextra -Isrc -c src/ollama_json.c -o "$@"
 
 $(BUILD_DIR)/ollama_request.o: src/ollama_request.c $(HEADERS)
 	mkdir -p "$(BUILD_DIR)"
-	$(CC) $(CPPFLAGS) $(CFLAGS) -std=c17 -Wall -Wextra -Isrc `$(PKG_CONFIG) --cflags libcurl` -c src/ollama_request.c -o "$@"
+	set -e; flags=$$($(PKG_CONFIG) --cflags libcurl); sh tools/run-with-pkg-flags.sh "$$flags" $(CC) $(CPPFLAGS) $(CFLAGS) -std=c17 -Wall -Wextra -Isrc -c src/ollama_request.c -o "$@"
 
 $(BUILD_DIR)/ollama_tags.o: src/ollama_tags.c $(HEADERS)
 	mkdir -p "$(BUILD_DIR)"
-	$(CC) $(CPPFLAGS) $(CFLAGS) -std=c17 -Wall -Wextra -Isrc `$(PKG_CONFIG) --cflags libcurl` -c src/ollama_tags.c -o "$@"
+	set -e; flags=$$($(PKG_CONFIG) --cflags libcurl); sh tools/run-with-pkg-flags.sh "$$flags" $(CC) $(CPPFLAGS) $(CFLAGS) -std=c17 -Wall -Wextra -Isrc -c src/ollama_tags.c -o "$@"
 
 $(BUILD_DIR)/provider.o: src/provider.c $(HEADERS)
 	mkdir -p "$(BUILD_DIR)"
-	$(CC) $(CPPFLAGS) $(CFLAGS) -std=c17 -Wall -Wextra -Isrc `$(PKG_CONFIG) --cflags libcurl` -c src/provider.c -o "$@"
+	set -e; flags=$$($(PKG_CONFIG) --cflags libcurl); sh tools/run-with-pkg-flags.sh "$$flags" $(CC) $(CPPFLAGS) $(CFLAGS) -std=c17 -Wall -Wextra -Isrc -c src/provider.c -o "$@"
 
 $(BUILD_DIR)/sse.o: src/sse.c $(HEADERS)
 	mkdir -p "$(BUILD_DIR)"
-	$(CC) $(CPPFLAGS) $(CFLAGS) -std=c17 -Wall -Wextra -Isrc `$(PKG_CONFIG) --cflags libcurl` -c src/sse.c -o "$@"
+	set -e; flags=$$($(PKG_CONFIG) --cflags libcurl); sh tools/run-with-pkg-flags.sh "$$flags" $(CC) $(CPPFLAGS) $(CFLAGS) -std=c17 -Wall -Wextra -Isrc -c src/sse.c -o "$@"
 
 check:
 	$(TCLSH) ci/check-native-host.tcl
 	$(MAKE) all
 	@set -e; for src in tests/*.c; do \
 	  name=`basename "$$src" .c`; bin="$(BUILD_DIR)/test_$$name"; \
-	  $(CC) $(CPPFLAGS) $(CFLAGS) -std=c17 -Isrc "$$src" "$(BUILD_DIR)/libai.a" $(LDFLAGS) `$(PKG_CONFIG) --libs libcurl` -UNDEBUG -o "$$bin"; \
+	  flags=$$($(PKG_CONFIG) --cflags --libs libcurl); \
+	  sh tools/run-with-pkg-flags.sh "$$flags" $(CC) $(CPPFLAGS) $(CFLAGS) -std=c17 -Isrc "$$src" "$(BUILD_DIR)/libai.a" $(LDFLAGS) -UNDEBUG -o "$$bin"; \
 	  case "$$name" in http|ollama_tags|ollama_chat|ollama_stream|llama_provider) $(TCLSH) tests/http_fixture.tcl "$$bin";; *) "$$bin";; esac; \
 	  echo "PASS $$name"; \
 	done
@@ -133,7 +134,7 @@ check-installed:
 	$(TCLSH) ci/check-native-host.tcl
 	test -n "$(INSTALLED_PREFIX)"
 	mkdir -p "$(BUILD_DIR)"
-	$(CC) $(CPPFLAGS) $(CFLAGS) -std=c17 -DLIBAI_TEST_INSTALLED_HEADERS -I"$(INSTALLED_PREFIX)/$(INSTALLED_INCLUDEDIR)" tests/public_api.c "$(INSTALLED_PREFIX)/$(INSTALLED_LIBDIR)/libai.a" $(LDFLAGS) `$(PKG_CONFIG) --libs libcurl` -UNDEBUG -o "$(BUILD_DIR)/test_installed_public_api"
+	set -e; flags=$$($(PKG_CONFIG) --cflags --libs libcurl); sh tools/run-with-pkg-flags.sh "$$flags" $(CC) $(CPPFLAGS) $(CFLAGS) -std=c17 -DLIBAI_TEST_INSTALLED_HEADERS -I"$(INSTALLED_PREFIX)/$(INSTALLED_INCLUDEDIR)" tests/public_api.c "$(INSTALLED_PREFIX)/$(INSTALLED_LIBDIR)/libai.a" $(LDFLAGS) -UNDEBUG -o "$(BUILD_DIR)/test_installed_public_api"
 	"$(BUILD_DIR)/test_installed_public_api"
 
 # Verify all installed headers are self-contained and have effective
