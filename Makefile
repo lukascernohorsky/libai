@@ -130,21 +130,7 @@ check-installed-headers:
 # Also verify standard pkg-config discovery without source include paths or
 # a manually specified archive. Select the staged package, not a system copy.
 check-pkgconfig:
-	test -n "$(INSTALLED_PREFIX)"
-	test -f "$(INSTALLED_PREFIX)/$(INSTALLED_LIBDIR)/pkgconfig/libai.pc"
-	mkdir -p "$(BUILD_DIR)"
-	@set -e; pcdir=$$(cd "$(INSTALLED_PREFIX)/$(INSTALLED_LIBDIR)/pkgconfig" && pwd -P); \
-	  export PKG_CONFIG_PATH="$$pcdir$${PKG_CONFIG_PATH:+:$$PKG_CONFIG_PATH}"; \
-	  selected=$$($(PKG_CONFIG) --variable=pcfiledir libai); \
-	  test "$$(cd "$$selected" && pwd -P)" = "$$pcdir"; \
-	  libdir=$$($(PKG_CONFIG) --variable=libdir libai); \
-	  includedir=$$($(PKG_CONFIG) --variable=includedir libai); \
-	  test "$$(cd "$$libdir" && pwd -P)" = "$$(cd "$$pcdir/.." && pwd -P)"; \
-	  test "$$(cd "$$includedir" && pwd -P)" = "$$(cd "$(INSTALLED_PREFIX)/$(INSTALLED_INCLUDEDIR)" && pwd -P)"; \
-	  version=$$($(PKG_CONFIG) --modversion libai); test -n "$$version"; \
-	  $(CC) $(CPPFLAGS) $(CFLAGS) -std=c17 -DLIBAI_TEST_INSTALLED_HEADERS "-DLIBAI_TEST_PACKAGE_VERSION=\"$$version\"" `$(PKG_CONFIG) --cflags libai` tests/public_api.c $(LDFLAGS) `$(PKG_CONFIG) --libs libai` -UNDEBUG -o "$(BUILD_DIR)/test_pkgconfig_public_api"; \
-	  "$(BUILD_DIR)/test_pkgconfig_public_api"; \
-	  echo "PASS pkg-config installed public consumer"
+	$(TCLSH) ci/check-pkgconfig.tcl "$(INSTALLED_PREFIX)" "$(INSTALLED_LIBDIR)" "$(INSTALLED_INCLUDEDIR)" "$(BUILD_DIR)" $(PKG_CONFIG) -- $(CC) $(CPPFLAGS) $(CFLAGS) -- $(LDFLAGS)
 
 clean:
 	test -n "$(BUILD_DIR)"

@@ -68,7 +68,7 @@ foreach make {gmake bmake} {
     set prefix [file join $stage opt libai]
     set symbols [verify $prefix lib include share/doc/libai]
     if {$reference eq {}} {set reference $symbols} elseif {$symbols ne $reference} {error "GNU make and bmake archive symbols differ"}
-    set moved [file join $work relocated-$make]
+    set moved [file join $work "relocated $make"]
     file rename $prefix $moved
     if {[file exists $prefix]} {error "Old prefix unexpectedly remains: $prefix"}
     if {[verify $moved lib include share/doc/libai] ne $reference} {error "Relocated make package differs"}
@@ -131,7 +131,7 @@ try {run cmake --install $build --config Release --prefix /opt/libai} finally {
 }
 foreach {label prefix} [list direct $configured staged [file join $stage opt libai]] {
     if {[verify $prefix $libdir $incdir $docdir] ne $reference} {error "CMake $label archive symbols differ from make"}
-    set moved [file join $work relocated-cmake-$label]
+    set moved [file join $work "relocated cmake $label"]
     file rename $prefix $moved
     if {[file exists $prefix]} {error "Old prefix unexpectedly remains: $prefix"}
     if {[verify $moved $libdir $incdir $docdir] ne $reference} {error "Relocated CMake package differs"}
