@@ -466,6 +466,10 @@ measurements, including measured zeros; the corresponding measured
 completion counts show coverage independently. Use
 `libai_usage_summary_complete()` to obtain complete totals for those
 fields measured in every completion (an empty summary has no measurements).
+A caller-restored summary must contain no token sum for any field with
+zero measured completions, and measured counts cannot exceed total
+completions. All summary operations reject inconsistent state; addition
+and merge leave it unchanged, and complete returns zeroed output.
 Check the result of `libai_usage_summary_add()`: if a total cannot be
 represented, the entire previous summary remains unchanged. Partial sums can still be displayed
 with their coverage (e.g. "output: 25 measured tokens, 2 of 3 completions").
