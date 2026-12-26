@@ -46,3 +46,15 @@ function(libai_check_installed_headers root destination)
     endif()
   endforeach()
 endfunction()
+
+# Generated discovery files must match the configuration that built the
+# archive; unrelated, valid package metadata is still an invalid mixture.
+function(libai_check_package_metadata path expected)
+  if(NOT EXISTS "${path}" OR IS_DIRECTORY "${path}")
+    message(FATAL_ERROR "libai package metadata is missing: ${path}; configure before installation")
+  endif()
+  file(SHA256 "${path}" actual)
+  if(NOT actual STREQUAL expected)
+    message(FATAL_ERROR "libai package metadata is stale: ${path}; configure before installation")
+  endif()
+endfunction()

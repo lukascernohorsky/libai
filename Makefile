@@ -10,17 +10,22 @@ INSTALLED_INCLUDEDIR ?= include
 OBJECTS = $(BUILD_DIR)/http.o $(BUILD_DIR)/provider.o $(BUILD_DIR)/chat_request.o $(BUILD_DIR)/json.o $(BUILD_DIR)/ndjson.o $(BUILD_DIR)/sse.o $(BUILD_DIR)/ollama_json.o $(BUILD_DIR)/ollama_request.o $(BUILD_DIR)/ollama_tags.o $(BUILD_DIR)/llama_json.o $(BUILD_DIR)/llama_provider.o
 HEADERS = src/*.h Makefile
 all: build-config
-	@set -e; stamp="$(BUILD_DIR)/.source-inputs"; \
+	@set -e; stamp="$(BUILD_DIR)/.source-inputs"; outputs="$(BUILD_DIR)/.build-outputs"; \
+	  trap 'rm -f "$$outputs.verify"' 0; \
 	  sh tools/build-inputs.sh > "$$stamp.pending"; \
-	  if ! cmp -s "$$stamp.pending" "$$stamp"; then \
+	  if ! cmp -s "$$stamp.pending" "$$stamp" || \
+	    ! sh tools/build-outputs.sh "$(BUILD_DIR)" > "$$outputs.verify" || \
+	    ! cmp -s "$$outputs.verify" "$$outputs"; then \
 	    rm -f $(OBJECTS) "$(BUILD_DIR)/libai.a" "$(BUILD_DIR)/libai.pc"; fi; \
-	  rm -f "$$stamp"
+	  rm -f "$$stamp" "$$outputs"
 	$(MAKE) libai-build
-	@set -e; stamp="$(BUILD_DIR)/.source-inputs"; \
-	  trap 'rm -f "$$stamp.pending" "$$stamp.verify"' 0; \
+	@set -e; stamp="$(BUILD_DIR)/.source-inputs"; outputs="$(BUILD_DIR)/.build-outputs"; \
+	  trap 'rm -f "$$stamp.pending" "$$stamp.verify" "$$outputs.pending"' 0; \
 	  sh tools/build-inputs.sh > "$$stamp.verify"; \
 	  cmp -s "$$stamp.pending" "$$stamp.verify" || { \
 	    echo "Build inputs changed during compilation; run make all again" >&2; exit 1; }; \
+	  sh tools/build-outputs.sh "$(BUILD_DIR)" > "$$outputs.pending"; \
+	  mv "$$outputs.pending" "$$outputs"; \
 	  mv "$$stamp.pending" "$$stamp"
 
 libai-build: $(BUILD_DIR)/libai.a $(BUILD_DIR)/libai.pc
@@ -121,6 +126,11 @@ install:
 	  if ! test -s "$$stamp" || ! expected=$$(cat "$$stamp") || \
 	    ! test "$$actual" = "$$expected"; then \
 	    echo "Build inputs changed or are unrecorded; run make all without DESTDIR before staging" >&2; exit 1; fi
+	@set -e; outputs="$(BUILD_DIR)/.build-outputs"; \
+	  if ! test -s "$$outputs" || ! expected=$$(cat "$$outputs") || \
+	    ! actual=$$(sh tools/build-outputs.sh "$(BUILD_DIR)") || \
+	    ! test "$$actual" = "$$expected"; then \
+	    echo "Build outputs changed or are unrecorded; run make all without DESTDIR before staging" >&2; exit 1; fi
 	sh tools/check-installed-header-inventory.sh install "$(DESTDIR)$(PREFIX)/include/libai"
 	mkdir -p "$(DESTDIR)$(PREFIX)/lib/pkgconfig" "$(DESTDIR)$(PREFIX)/include/libai" "$(DESTDIR)$(PREFIX)/share/doc/libai"
 	cp "$(BUILD_DIR)/libai.a" "$(DESTDIR)$(PREFIX)/lib"/
@@ -160,6 +170,6 @@ clean:
 	@set -e; for src in tests/*.c; do \
 	  name=`basename "$$src" .c`; rm -f "$(BUILD_DIR)/test_$$name"; \
 	done
-	rm -f $(OBJECTS) "$(BUILD_DIR)/libai.a" "$(BUILD_DIR)/libai.pc" "$(BUILD_DIR)/libai.pc.tmp" "$(BUILD_DIR)/.build-config" "$(BUILD_DIR)/.build-config.tmp" "$(BUILD_DIR)/.source-inputs" "$(BUILD_DIR)/.source-inputs.pending" "$(BUILD_DIR)/.source-inputs.verify" "$(BUILD_DIR)/test_installed_public_api" "$(BUILD_DIR)/test_pkgconfig_public_api"
+	rm -f $(OBJECTS) "$(BUILD_DIR)/libai.a" "$(BUILD_DIR)/libai.pc" "$(BUILD_DIR)/libai.pc.tmp" "$(BUILD_DIR)/.build-config" "$(BUILD_DIR)/.build-config.tmp" "$(BUILD_DIR)/.source-inputs" "$(BUILD_DIR)/.source-inputs.pending" "$(BUILD_DIR)/.source-inputs.verify" "$(BUILD_DIR)/.build-outputs" "$(BUILD_DIR)/.build-outputs.pending" "$(BUILD_DIR)/.build-outputs.verify" "$(BUILD_DIR)/test_installed_public_api" "$(BUILD_DIR)/test_pkgconfig_public_api"
 	@rmdir "$(BUILD_DIR)" 2>/dev/null || :
 .PHONY: all libai-build build-config check clean install check-installed check-installed-headers check-pkgconfig
