@@ -99,13 +99,27 @@ set docdir share/docs/libai
 foreach invalid {/outside ../outside} {
     set bad [file join $work bad-[string map {/ _ . _} $invalid]]
     if {![catch {exec cmake -S . -B $bad -DCMAKE_INSTALL_DOCDIR=$invalid 2>@1} output] ||
-        ![string match {*CMAKE_INSTALL_DOCDIR must be a nonempty relative path*} $output]} {error "Invalid docdir accepted or failed for wrong reason: $output"}
+        ![string match {*CMAKE_INSTALL_DOCDIR must be a simple nonempty relative path*} $output]} {error "Invalid docdir accepted or failed for wrong reason: $output"}
 }
 foreach invalid {/outside ../outside} {
     set bad [file join $work bad-override-[string map {/ _ . _} $invalid]]
     if {![catch {exec cmake -S . -B $bad -DLIBAI_INSTALL_DOCDIR=$invalid 2>@1} output] ||
-        ![string match {*LIBAI_INSTALL_DOCDIR must be a nonempty relative path*} $output]} {error "Invalid libai docdir override accepted or failed for wrong reason: $output"}
+        ![string match {*LIBAI_INSTALL_DOCDIR must be a simple nonempty relative path*} $output]} {error "Invalid libai docdir override accepted or failed for wrong reason: $output"}
 }
+# Test effective suffixes before pkg-config metadata is generated. GNUInstallDirs
+# can normalize harmless repeated/trailing slashes; raw libai doc overrides cannot.
+set badIndex 0
+foreach setting {CMAKE_INSTALL_LIBDIR CMAKE_INSTALL_INCLUDEDIR CMAKE_INSTALL_DOCDIR LIBAI_INSTALL_DOCDIR} {
+    foreach invalid {{sub dir} . {sub/../other} {sub/./other} {sub#dir} {sub;dir}} {
+        incr badIndex
+        set bad [file join $work bad-suffix-$badIndex]
+        if {![catch {exec cmake -S . -B $bad -DBUILD_TESTING=OFF -D${setting}=$invalid 2>@1} output] ||
+            ![string match "*$setting must be a simple nonempty relative path*" $output] ||
+            [file exists [file join $bad libai.pc]]} {error "Invalid $setting accepted or wrong failure: $output"}
+    }
+}
+puts "PASS $badIndex unrepresentable CMake install suffixes rejected before package metadata"
+
 # Exercise real CMake reconfiguration on an isolated source copy.
 # Removing a synthetic public header must remove its generated copy,
 # not unrelated files in the build-tree include directory.

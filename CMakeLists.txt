@@ -102,12 +102,12 @@ if(LIBAI_INSTALL)
   # Relative destinations keep both package descriptions relocatable. Compute
   # pcfiledir's path back to the prefix even for a nested/multiarch libdir.
   foreach(dir CMAKE_INSTALL_LIBDIR CMAKE_INSTALL_INCLUDEDIR libai_docdir)
-    if(IS_ABSOLUTE "${${dir}}" OR "${${dir}}" STREQUAL "" OR
-        "${${dir}}" MATCHES "(^|/)\\.\\.(/|$)")
+    if(NOT "${${dir}}" MATCHES "^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$" OR
+        "${${dir}}" MATCHES "(^|/)\\.\\.?(/|$)")
       if(dir STREQUAL "libai_docdir")
-        message(FATAL_ERROR "${libai_docdir_setting} must be a nonempty relative path within the install prefix")
+        message(FATAL_ERROR "${libai_docdir_setting} must be a simple nonempty relative path within the install prefix")
       endif()
-      message(FATAL_ERROR "${dir} must be a nonempty relative path within the install prefix")
+      message(FATAL_ERROR "${dir} must be a simple nonempty relative path within the install prefix")
     endif()
   endforeach()
   set(LIBAI_VERSION "${PROJECT_VERSION}")

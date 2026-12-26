@@ -241,8 +241,12 @@ Relative `CMAKE_INSTALL_LIBDIR`, `CMAKE_INSTALL_INCLUDEDIR`, and
 `CMAKE_INSTALL_DOCDIR` may be
 overridden when configuring an installation. For a nonstandard package
 directory, explicitly set `libai_DIR` to the installed
-`<libdir>/cmake/libai` directory. Absolute/out-of-prefix destinations
+`<libdir>/cmake/libai` directory. Absolute, out-of-prefix or special-character destinations
 are rejected to keep the CMake and pkg-config metadata relocatable.
+Both build systems accept simple slash-separated relative path components
+containing letters, digits, dots, underscores or hyphens, but not "." or "..".
+CMake may normalize repeated or trailing slashes before checking the effective path;
+spaces in the complete installation prefix remain supported.
 The generated pkg-config file is installed at `<libdir>/pkgconfig/libai.pc`;
 its relative prefix adjusts to the chosen directory layout. Moving the
 complete install tree to another writable prefix preserves both metadata
