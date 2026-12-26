@@ -1,5 +1,17 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 #include "provider.h"
+#include "version.h"
+/* The build systems pass the same literal version used for their package
+ * metadata. Check the actual preprocessor result without adding any
+ * exported symbols or running a target executable. */
+#if defined(LIBAI_EXPECT_VERSION_MAJOR) || defined(LIBAI_EXPECT_VERSION_MINOR) || defined(LIBAI_EXPECT_VERSION_PATCH)
+_Static_assert(LIBAI_API_VERSION_MAJOR == LIBAI_EXPECT_VERSION_MAJOR,
+               "libai build metadata and C API major version differ");
+_Static_assert(LIBAI_API_VERSION_MINOR == LIBAI_EXPECT_VERSION_MINOR,
+               "libai build metadata and C API minor version differ");
+_Static_assert(LIBAI_API_VERSION_PATCH == LIBAI_EXPECT_VERSION_PATCH,
+               "libai build metadata and C API patch version differ");
+#endif
 #define MAX_BYTES 1048576u
 #define MAX_MESSAGES 1024u
 static ide_provider_result dispatch(const ide_provider *p, const ide_provider_request *r,

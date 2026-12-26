@@ -105,9 +105,9 @@ $(BUILD_DIR)/ollama_tags.o: src/ollama_tags.c $(HEADERS)
 	mkdir -p "$(BUILD_DIR)"
 	set -e; flags=$$($(PKG_CONFIG) --cflags libcurl); sh tools/run-with-pkg-flags.sh "$$flags" $(CC) $(CPPFLAGS) $(CFLAGS) -std=c17 -Wall -Wextra -Isrc -c src/ollama_tags.c -o "$@"
 
-$(BUILD_DIR)/provider.o: src/provider.c $(HEADERS)
+$(BUILD_DIR)/provider.o: src/provider.c $(HEADERS) tools/api-version.awk
 	mkdir -p "$(BUILD_DIR)"
-	set -e; flags=$$($(PKG_CONFIG) --cflags libcurl); sh tools/run-with-pkg-flags.sh "$$flags" $(CC) $(CPPFLAGS) $(CFLAGS) -std=c17 -Wall -Wextra -Isrc -c src/provider.c -o "$@"
+	set -e; flags=$$($(PKG_CONFIG) --cflags libcurl); version=$$(awk -v mode=defines -f tools/api-version.awk src/version.h); sh tools/run-with-pkg-flags.sh "$$flags" $(CC) $(CPPFLAGS) $(CFLAGS) $$version -std=c17 -Wall -Wextra -Isrc -c src/provider.c -o "$@"
 
 $(BUILD_DIR)/sse.o: src/sse.c $(HEADERS)
 	mkdir -p "$(BUILD_DIR)"

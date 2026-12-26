@@ -107,6 +107,24 @@ if {[read_bytes [file join $prefix include libai version.h]] ne $changed ||
     ![regexp -line {^Version: (.+)$} [read_bytes [file join $prefix lib pkgconfig libai.pc]] -> actualVersion] ||
     $actualVersion ne $currentVersion} {error "Rebuilt stage does not match changed version"}
 run_phase changed-source-noop -O2 {} 0
+# Metadata can still see an inactive literal definition. The real
+# production C compiler must reject a different effective version.
+set inactive [regsub {(?m)^#define LIBAI_API_VERSION_PATCH [0-9]+$} $changed {#if 0\n&\n#endif}]
+set inactive [string map [list {\n} "\n"] $inactive]
+if {[exec awk -f tools/api-version.awk << $inactive] ne $currentVersion} {error "Inactive fixture has the wrong metadata version"}
+set fd [open $versionHeader wb]; puts -nonewline $fd $inactive; close $fd
+set incompatible "-DLIBAI_API_VERSION_PATCH=[expr {$patch+2}]"
+if {![catch {exec $maker BUILD_DIR=$build CPPFLAGS=$incompatible all 2>@1} output] ||
+    ![string match {*libai build metadata and C API patch version differ*} $output]} {
+    error "Mismatched effective C version accepted or wrong diagnostic: $output"
+}
+set badStage [file join $work incompatible-version-stage]
+if {![catch {exec $maker BUILD_DIR=$build install DESTDIR=$badStage PREFIX=/opt/libai 2>@1}] || [file exists $badStage]} {
+    error "Failed C version check permitted staging"
+}
+set fd [open $versionHeader wb]; puts -nonewline $fd $changed; close $fd
+run_phase restored-version -O2 {} 11
+puts "PASS Make production C compiler rejects effective version mismatch before staging"
 # Replacement by a genuine previous-version .pc or debug archive can
 # preserve both source receipt and mtime. Reject before touching a prefix.
 proc reject_output_stage {dest} {

@@ -130,6 +130,12 @@ test native-api-version-metadata {Generate metadata version from literal public 
         [catch {extract_test_api_version $leading_zero}] \
         [catch {extract_test_api_version $missing}]
 } -result {2.12.3 2.12.3 1 1 1 1 1 1}
+test native-api-version-directive-whitespace {Equivalent directive spacing agrees and redefinitions are refused} -body {
+    set definitions " \t# define LIBAI_API_VERSION_MAJOR 2\n\t#\tdefine LIBAI_API_VERSION_MINOR 12\n#define LIBAI_API_VERSION_PATCH 3"
+    list [extract_test_api_version $definitions] \
+        [catch {extract_test_api_version "$definitions\n # undef LIBAI_API_VERSION_PATCH\n # define LIBAI_API_VERSION_PATCH 4"}] \
+        [catch {extract_test_api_version "$definitions\n # define LIBAI_API_VERSION_PATCH 3"}]
+} -result {2.12.3 1 1}
 test native-qualification-rejects-skips {An invocation selecting no qualification cases must exit nonzero} -body {
     set status [catch {
         exec [info nameofexecutable] [file join $root tests native.test] -match __libai_no_such_qualification_case__ 2>@1
