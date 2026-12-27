@@ -118,9 +118,9 @@ make implementation.
 
 The qualification checks keep C assertions enabled even when the archive
 is compiled with release flags such as `-DNDEBUG`. The Tcl wrapper is a
-full-suite entry point: skipped cases (including command-line filters
-that omit tests), an empty suite or any failure return a nonzero exit
-status. Installed consumer checks also require the advertised feature
+full-suite entry point: duplicate case names, skipped cases (including
+command-line filters that omit tests), an empty suite or any failure return
+a nonzero exit status. Installed consumer checks also require the advertised feature
 macros and version to match this candidate.
 
 For example:

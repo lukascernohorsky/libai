@@ -1,6 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
 package require tcltest 2
-namespace import ::tcltest::test
+# Keep registration names unique even when tcltest filters skip their bodies.
+set native_test_names {}
+proc test {name args} {
+    if {[dict exists $::native_test_names $name]} {
+        return -code error -errorcode [list LIBAI TEST DUPLICATE $name] \
+            "Duplicate Tcl qualification case: $name"
+    }
+    dict set ::native_test_names $name 1
+    uplevel 1 [list ::tcltest::test $name {*}$args]
+}
 set root [file dirname [file dirname [file normalize [info script]]]]
 source [file join $root ci freebsd-release.tcl]
 ::libai_ci::require_freebsd_release
@@ -55,10 +64,6 @@ test native-context-calibration {Use comparable measured input samples to calibr
 } -result 1
 test native-context-prompt-size {Count text bytes and messages by role without counting JSON encoding} -body {
     exec [native_test_binary context_prompt_size]
-    set ok 1
-} -result 1
-test native-model-list-refresh-view {Publish a completed filtered page and selection atomically} -body {
-    exec [native_test_binary model_list_refresh_view]
     set ok 1
 } -result 1
 test native-token-usage-summary-merge {Combine separate completion periods preserving independent measurement coverage} -body {
@@ -153,12 +158,28 @@ test native-qualification-rejects-skips {An invocation selecting no qualificatio
     expr {[lindex $code 0] eq "CHILDSTATUS" && [lindex $code 2] == 1 &&
         [string match "*Qualification requires every Tcl case*" $result]}
 } -result 1
+test native-qualification-unique-names {Reject repeated qualification names before executing a duplicate body} -body {
+    set before $::native_test_names
+    set total $::tcltest::numTests(Total)
+    set duplicate_ran 0
+    set rc [catch {
+        test native-model-list-refresh-view {Duplicate registration} -body {
+            set duplicate_ran 1
+        } -result 1
+    } message options]
+    if {$rc != 1} {return 0}
+    expr {[dict get $options -errorcode] eq {LIBAI TEST DUPLICATE native-model-list-refresh-view} &&
+        $message eq {Duplicate Tcl qualification case: native-model-list-refresh-view} &&
+        !$duplicate_ran && $before eq $::native_test_names &&
+        $total == $::tcltest::numTests(Total)}
+} -result 1
 set count $::tcltest::numTests(Total)
 set passed $::tcltest::numTests(Passed)
 set skipped $::tcltest::numTests(Skipped)
 set failed $::tcltest::numTests(Failed)
 ::tcltest::cleanupTests
-set incomplete [expr {$count == 0 || $skipped != 0 || $passed != $count || $failed != 0}]
+set incomplete [expr {$count == 0 || $count != [dict size $native_test_names] ||
+    $skipped != 0 || $passed != $count || $failed != 0}]
 if {$incomplete} {
     puts stderr "Qualification requires every Tcl case to run and pass (total=$count passed=$passed skipped=$skipped failed=$failed)"
 }
