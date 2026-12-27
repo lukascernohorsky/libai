@@ -408,6 +408,37 @@ input budget is 28,672 and 50% is used. When no input measurement exists,
 utilization remains unknown rather than being displayed as 0%. The report
 also distinguishes matched, different and not-yet-reported runtime settings.
 
+For an explicit observation from a local Ollama server, use
+`libai_ollama_runtime_query()` with the full caller-configured
+[`/api/ps` URL](https://docs.ollama.com/api/ps), timeout, exact model ID,
+and optional cancellation and error records. Initialize HTTP globally as
+for other adapters. The offline `libai_ollama_runtime_decode()` accepts
+the same JSON when the application already has a response. Both return
+a `libai_ollama_runtime_context` containing a loaded flag and the observed
+`context_length` as `runtime_limit`. The selection uses the decoded
+`name`, falling back to `model` only if the name is absent; prefixes,
+case-folded matches and guessed tags are deliberately not accepted.
+A successful missing model or missing/zero context length reports unknown
+capacity, not the requested context or model maximum. Errors preserve
+the previous output. These are snapshots of the server's report, not a
+guarantee that a later request uses the same allocation; the caller owns
+refresh timing and model identity.
+
+For example, after a successful query apply
+`libai_context_session_observe_runtime(&session, observed.runtime_limit)`
+for the selected conversation; this clears stale utilization if the
+reported active window changes or becomes unknown. Do not update the
+session on a failed query. No model is loaded, configuration is changed,
+or request made by the decoder; the query performs only the explicit GET.
+
+**Česky:** Nové rozhraní umožňuje načíst skutečně hlášenou velikost
+kontextu z Ollama `/api/ps`. Je-li aktivní model načten s 32 768 tokeny,
+nepoužije se místo této hodnoty jeho teoretické maximum 393 216 ani
+požadovaná konfigurace. Výběr je přesný; chybějící model nebo údaj
+znamená neznámou kapacitu. Při chybě se původní pozorování nezmění.
+Dotaz je výslovný, bez automatického načítání modelů nebo komunikace.
+
+
 
 Before appending a new turn, `libai_context_plan_append()` can assess its
 prospective input token count against the reported active window and the

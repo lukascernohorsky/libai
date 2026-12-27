@@ -13,7 +13,21 @@ proc request {ch} {
     if {$end < 0 && ![eof $ch]} {return}
     if {[regexp -nocase {Content-Length: ([0-9]+)} $buffers($ch) -> n] &&
         [string length $buffers($ch)] < $end+4+$n && ![eof $ch]} {return}
-    if {[string match "GET /api/tags *" $buffers($ch)]} {
+    if {[string match "GET /api/ps *" $buffers($ch)] ||
+        [string match "GET /ps-* *" $buffers($ch)]} {
+        set status "200 OK"
+        set body {{"models":[{"name":"other","context_length":393216},{"name":"mistral3:latest","model":"mistral3:latest","context_length":32768}]}}
+        if {[string match "GET /ps-empty *" $buffers($ch)]} {
+            set body {{"models":[]}}
+        } elseif {[string match "GET /ps-bad *" $buffers($ch)]} {
+            set body {{"models":[{"name":"mistral3:latest","context_length":32768},{"name":"malformed","context_length":"unknown"}]}}
+        } elseif {[string match "GET /ps-http *" $buffers($ch)]} {
+            set status "503 Unavailable"
+        } elseif {[string match "GET /ps-limit *" $buffers($ch)]} {
+            set body [string repeat x 1048577]
+        }
+        puts -nonewline $ch "HTTP/1.1 $status\r\nContent-Length: [string length $body]\r\nConnection: close\r\n\r\n$body"
+    } elseif {[string match "GET /api/tags *" $buffers($ch)]} {
         set body {{"models":[{"name":"abc"}]}}
         puts -nonewline $ch "HTTP/1.1 200 OK\r\nContent-Length: [string length $body]\r\nConnection: close\r\n\r\n$body"
     } elseif {[string match "GET /v1/models *" $buffers($ch)] ||
