@@ -311,5 +311,12 @@ int main(void)
         cumulative.known || cumulative.input || cumulative.output ||
         invalid.completions!=1 || invalid.input_measured || invalid.input_tokens!=7)
         return 23;
+    libai_cache_summary cache_summary={0};
+    libai_completion_details cache_result={{9,4,3},3,1}, cache_total;
+    if (libai_cache_summary_add(&cache_summary,&cache_result) ||
+        libai_cache_summary_complete(&cache_summary,&cache_total) ||
+        libai_completion_uncached_input(&cache_total,&tokens) || tokens!=6 ||
+        cache_summary.paired_measured!=1 || cache_total.cached_input!=3)
+        return 119;
     return ide_provider_result_message(IDE_PROVIDER_OK) == NULL;
 }

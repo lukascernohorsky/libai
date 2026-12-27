@@ -1108,3 +1108,29 @@ výsledné měření nezveřejní. Oba výstupy zůstávají nulové až do
 úspěšného návratu, i při události DONE. Ukazatel usage smí odkazovat
 přímo na details.usage. Nové rozhraní nemění původní API ani
 výchozí chování, nepředpovídá rychlost a nepřidává další síťové požadavky.
+
+### Cache accounting across successful completions
+
+`libai_cache_summary` is a zero-initialized, caller-owned, header-only
+aggregate. Call `libai_cache_summary_add` once for each successful
+completion. The ordinary usage summary is unchanged; cache coverage
+and the coverage of **paired** input/cache observations are independent.
+A measured zero increases coverage. A cache-only observation contributes
+to cached totals but not the paired sums. Report partial uncached work
+as `paired_input_tokens - paired_cached_tokens` with `paired_measured`
+coverage; do not subtract unrelated total input and cache observations.
+`libai_cache_summary_complete` exposes complete totals only when every
+completion was measured for that field, and the ordinary uncached helper
+then computes full-period uncached input only when both fields are known.
+Merge only independent, non-overlapping periods. Invalid summaries,
+contradictory counts and overflow leave the destination unchanged.
+No request, provider format or exported library symbol changes.
+
+**Česky:** `libai_cache_summary` odděluje součty a počet měření cache
+od párových měření, která znají vstup i cache ve stejném dokončeném
+požadavku. Známá nula se započítá do pokrytí; samotný údaj o cache
+nezvyšuje pokrytí párových měření. Práci mimo cache u neúplných měření
+lze uvádět pouze ze součtů párových hodnot a s jejich pokrytím.
+Úplný součet se zveřejní jen při znalosti všech hodnot daného pole.
+Neplatná data a přetečení nemění původní souhrn. Bez změny původního ABI
+či dodatečných požadavků.

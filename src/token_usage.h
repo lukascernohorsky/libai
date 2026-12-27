@@ -125,4 +125,93 @@ static inline int libai_usage_summary_merge(libai_usage_summary *destination,
     destination->output_tokens+=source->output_tokens;
     return 0;
 }
+
+#define LIBAI_HAVE_CACHE_SUMMARY 1
+/* Caller-owned aggregate, initially all zero. Partial cache measurements
+ * and paired (known input and cache on the SAME completion) measurements
+ * have independent coverage. Never subtract independently measured totals. */
+typedef struct {
+    libai_usage_summary usage;
+    size_t cached_measured,cached_tokens;
+    size_t paired_measured,paired_input_tokens,paired_cached_tokens;
+} libai_cache_summary;
+
+static inline int libai_cache_summary_valid(const libai_cache_summary *s)
+{
+    if (!s || !libai_usage_summary_valid(&s->usage)) return 0;
+    return s->cached_measured<=s->usage.completions &&
+        s->paired_measured<=s->cached_measured &&
+        s->paired_measured<=s->usage.input_measured &&
+        s->usage.input_measured-s->paired_measured<=s->usage.completions-s->cached_measured &&
+        (s->cached_measured || !s->cached_tokens) &&
+        (s->paired_measured || (!s->paired_input_tokens && !s->paired_cached_tokens)) &&
+        s->paired_input_tokens<=s->usage.input_tokens &&
+        s->paired_cached_tokens<=s->cached_tokens &&
+        s->paired_cached_tokens<=s->paired_input_tokens &&
+        (s->paired_measured!=s->cached_measured || s->paired_cached_tokens==s->cached_tokens) &&
+        (s->paired_measured!=s->usage.input_measured || s->paired_input_tokens==s->usage.input_tokens);
+}
+
+/* Record exactly once per successful completion. Invalid values or
+ * arithmetic overflow leave the prior summary unchanged. */
+static inline int libai_cache_summary_add(libai_cache_summary *s,
+    const libai_completion_details *details)
+{
+    if (!libai_cache_summary_valid(s) || !details || details->cached_input_known>1u)
+        return -1;
+    libai_cache_summary next=*s;
+    if (libai_usage_summary_add(&next.usage,details->usage)) return -1;
+    if (details->cached_input_known) {
+        if (details->cached_input>SIZE_MAX-next.cached_tokens) return -1;
+        ++next.cached_measured;
+        next.cached_tokens+=details->cached_input;
+        if (details->usage.known & LIBAI_USAGE_INPUT) {
+            if (details->cached_input>details->usage.input ||
+                details->usage.input>SIZE_MAX-next.paired_input_tokens ||
+                details->cached_input>SIZE_MAX-next.paired_cached_tokens) return -1;
+            ++next.paired_measured;
+            next.paired_input_tokens+=details->usage.input;
+            next.paired_cached_tokens+=details->cached_input;
+        }
+    }
+    *s=next;
+    return 0;
+}
+
+/* Source and destination represent independent non-overlapping periods.
+ * Self-merge is invalid; source and failed destination remain unchanged. */
+static inline int libai_cache_summary_merge(libai_cache_summary *s,
+    const libai_cache_summary *other)
+{
+    if (!libai_cache_summary_valid(s) || !libai_cache_summary_valid(other) ||
+        s==other || other->cached_tokens>SIZE_MAX-s->cached_tokens ||
+        other->paired_input_tokens>SIZE_MAX-s->paired_input_tokens ||
+        other->paired_cached_tokens>SIZE_MAX-s->paired_cached_tokens) return -1;
+    libai_cache_summary next=*s;
+    if (libai_usage_summary_merge(&next.usage,&other->usage)) return -1;
+    next.cached_measured+=other->cached_measured;
+    next.cached_tokens+=other->cached_tokens;
+    next.paired_measured+=other->paired_measured;
+    next.paired_input_tokens+=other->paired_input_tokens;
+    next.paired_cached_tokens+=other->paired_cached_tokens;
+    *s=next;
+    return 0;
+}
+
+/* Complete totals are published only for fields known for every
+ * completion. An empty period has no measurement. For a partially
+ * observed period, report paired coverage and paired sums separately. */
+static inline int libai_cache_summary_complete(const libai_cache_summary *s,
+    libai_completion_details *out)
+{
+    if (!out) return -1;
+    *out=(libai_completion_details){0};
+    if (!libai_cache_summary_valid(s) || libai_usage_summary_complete(&s->usage,&out->usage))
+        return -1;
+    if (s->usage.completions && s->cached_measured==s->usage.completions) {
+        out->cached_input=s->cached_tokens;
+        out->cached_input_known=1u;
+    }
+    return 0;
+}
 #endif
