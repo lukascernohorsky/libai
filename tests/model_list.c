@@ -38,6 +38,28 @@ static int verify_query_case(const libai_model_list *list,ide_provider_text quer
         start=match+1;
     }
     CHECK(libai_model_list_query_search(list,query,start,flags,&match)==0 && match==SIZE_MAX);
+    size_t counted=999;
+    CHECK(!libai_model_list_query_count(list,query,flags,&counted) && counted==count);
+    size_t sorted[6];
+    for (size_t i=0;i<count;++i) sorted[i]=expected[i];
+    for (size_t i=1;i<count;++i) {
+        size_t k=i,v=sorted[i];
+        while (k && strcmp(list->text+list->entries[sorted[k-1]].offset,
+            list->text+list->entries[v].offset)>0) { sorted[k]=sorted[k-1]; --k; }
+        sorted[k]=v;
+    }
+    for (size_t cap=0;cap<=6;++cap) {
+        size_t map[7],alpha[7],required=999,required_sorted=999;
+        for (size_t k=0;k<7;++k) map[k]=alpha[k]=SIZE_MAX;
+        int rc=cap<count?1:0;
+        CHECK(libai_model_list_query_indices(list,query,flags,cap?map:NULL,cap,&required)==rc);
+        CHECK(libai_model_list_query_sorted_indices(list,query,flags,cap?alpha:NULL,cap,&required_sorted)==rc);
+        CHECK(required==count && required_sorted==count);
+        for (size_t k=0;k<7;++k) {
+            CHECK(map[k]==(!rc && k<count?expected[k]:SIZE_MAX));
+            CHECK(alpha[k]==(!rc && k<count?sorted[k]:SIZE_MAX));
+        }
+    }
     for (size_t offset=0;offset<=count+1;++offset) {
         for (size_t cap=0;cap<=6;++cap) {
             size_t page[7]={SIZE_MAX,SIZE_MAX,SIZE_MAX,SIZE_MAX,SIZE_MAX,SIZE_MAX,SIZE_MAX};
@@ -90,6 +112,24 @@ static int verify_query_modes(void)
     ide_provider_text view;
     for (size_t i=0;i<6;++i)
         CHECK(!libai_model_list_get(&list,i,&view) && view.len==strlen(names[i]) && !memcmp(view.data,names[i],view.len));
+    size_t map[6];
+    for (size_t i=0;i<6;++i) map[i]=SIZE_MAX;
+    CHECK(libai_model_list_query_indices(&list,q,4u,map,6,&total)==-1 && total==0);
+    CHECK(libai_model_list_query_sorted_indices(&list,q,ic,NULL,1,&total)==-1 && total==0);
+    libai_model_list_entry saved=entries[5];
+    entries[5].offset=SIZE_MAX;
+    CHECK(libai_model_list_get(&list,5,&view)==-1 && !view.data && !view.len);
+    CHECK(libai_model_list_query_indices(&list,q,ic,map,6,&total)==-1 && total==0);
+    for (size_t i=0;i<6;++i) CHECK(map[i]==SIZE_MAX);
+    entries[5]=saved; entries[5].length=SIZE_MAX;
+    CHECK(libai_model_list_get(&list,5,&view)==-1);
+    entries[5]=saved; text[saved.offset+saved.length]='X';
+    CHECK(libai_model_list_get(&list,5,&view)==-1);
+    text[saved.offset+saved.length]='\0';
+    list.count=7;
+    CHECK(libai_model_list_get(&list,0,&view)==-1);
+    list.count=6;
+    CHECK(!libai_model_list_get(&list,5,&view));
     return 0;
 }
 

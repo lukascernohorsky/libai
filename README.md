@@ -602,6 +602,16 @@ locale-aware Unicode case folding. Query modes never rewrite model IDs,
 alter exact selection or request provider data. Their bounded pages
 preserve original indices, duplicate rows and provider order.
 
+The optional query-map interface (`LIBAI_HAVE_MODEL_LIST_QUERY_MAP`)
+combines these query modes with complete maps. Use
+`libai_model_list_query_count()`, `libai_model_list_query_indices()`
+or `libai_model_list_query_sorted_indices()` with the same flags.
+Sorting remains exact byte order, even when matching folds ASCII.
+Insufficient map capacity returns 1, reports the required row count
+and leaves the supplied map unchanged. Duplicate IDs remain distinct;
+selection continues to use exact advertised IDs. The original filter
+and sorted-map APIs are equivalent to flags 0.
+
 For a small picker with optional alphabetical presentation,
 `libai_model_list_sorted_indices()` builds the same map ordered by exact
 ID bytes, shorter prefixes first and duplicates in original order.

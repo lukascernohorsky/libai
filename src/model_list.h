@@ -75,8 +75,12 @@ static inline int libai_model_list_get(const libai_model_list *list,
 {
     if (!out) return -1;
     *out=(ide_provider_text){0};
-    if (!list || index>=list->count || !list->text || !list->entries) return -1;
+    if (!list || index>=list->count || list->count>list->entry_capacity ||
+        list->text_used>list->text_capacity || !list->text || !list->entries) return -1;
     libai_model_list_entry entry=list->entries[index];
+    if (entry.offset>=list->text_used || !entry.length ||
+        entry.length>=list->text_used-entry.offset ||
+        list->text[entry.offset+entry.length]!='\0') return -1;
     *out=(ide_provider_text){list->text+entry.offset,entry.length};
     return 0;
 }
@@ -270,20 +274,26 @@ static inline int libai_model_list_search(const libai_model_list *list,
 #define LIBAI_HAVE_MODEL_LIST_FILTER_ROWS 1
 /* Count visible rows for the same filter as search. Duplicate IDs count
  * separately. On success return 0; invalid arguments return -1. */
-static inline int libai_model_list_filter_count(const libai_model_list *list,
-    ide_provider_text query,size_t *rows)
+static inline int libai_model_list_query_count(const libai_model_list *list,
+    ide_provider_text query,unsigned flags,size_t *rows)
 {
     if (!rows) return -1;
     *rows=0;
     size_t start=0,match,count=0;
     int result;
-    while ((result=libai_model_list_search(list,query,start,&match))==1) {
+    while ((result=libai_model_list_query_search(list,query,start,flags,&match))==1) {
         ++count;
         start=match+1;
     }
     if (result<0) return -1;
     *rows=count;
     return 0;
+}
+
+static inline int libai_model_list_filter_count(const libai_model_list *list,
+    ide_provider_text query,size_t *rows)
+{
+    return libai_model_list_query_count(list,query,0,rows);
 }
 
 /* Translate a zero-based visible row into the original advertised index.
@@ -333,22 +343,29 @@ static inline int libai_model_list_filter_index(const libai_model_list *list,
  * or -1 on invalid input. NULL indices with zero capacity is a size
  * query; an empty result needs no storage. The buffers must be disjoint
  * and the list/query must stay unchanged throughout this operation. */
-static inline int libai_model_list_filter_indices(const libai_model_list *list,
-    ide_provider_text query,size_t *indices,size_t capacity,size_t *required)
+#define LIBAI_HAVE_MODEL_LIST_QUERY_MAP 1
+static inline int libai_model_list_query_indices(const libai_model_list *list,
+    ide_provider_text query,unsigned flags,size_t *indices,size_t capacity,size_t *required)
 {
     if (!required) return -1;
     *required=0;
     if ((!indices && capacity) ||
-        libai_model_list_filter_count(list,query,required)) return -1;
+        libai_model_list_query_count(list,query,flags,required)) return -1;
     if (capacity<*required) return 1;
     if (!*required) return 0;
     size_t start=0,match,count=0;
     int result;
-    while ((result=libai_model_list_search(list,query,start,&match))==1) {
+    while ((result=libai_model_list_query_search(list,query,start,flags,&match))==1) {
         indices[count++]=match;
         start=match+1;
     }
     return result;
+}
+
+static inline int libai_model_list_filter_indices(const libai_model_list *list,
+    ide_provider_text query,size_t *indices,size_t capacity,size_t *required)
+{
+    return libai_model_list_query_indices(list,query,0,indices,capacity,required);
 }
 
 #define LIBAI_HAVE_MODEL_LIST_FILTER_PAGE 1
@@ -403,10 +420,10 @@ static inline int libai_model_list_filter_page(const libai_model_list *list,
  * buffers. The list itself is never reordered. Same return/capacity semantics
  * as filter_indices; do not use the provider-order filter_index/filter_row
  * for this map. */
-static inline int libai_model_list_sorted_indices(const libai_model_list *list,
-    ide_provider_text query,size_t *indices,size_t capacity,size_t *required)
+static inline int libai_model_list_query_sorted_indices(const libai_model_list *list,
+    ide_provider_text query,unsigned flags,size_t *indices,size_t capacity,size_t *required)
 {
-    int result=libai_model_list_filter_indices(list,query,indices,capacity,required);
+    int result=libai_model_list_query_indices(list,query,flags,indices,capacity,required);
     if (result) return result;
     for (size_t i=1;i<*required;++i) {
         size_t index=indices[i],j=i;
@@ -424,6 +441,12 @@ static inline int libai_model_list_sorted_indices(const libai_model_list *list,
         indices[j]=index;
     }
     return 0;
+}
+
+static inline int libai_model_list_sorted_indices(const libai_model_list *list,
+    ide_provider_text query,size_t *indices,size_t capacity,size_t *required)
+{
+    return libai_model_list_query_sorted_indices(list,query,0,indices,capacity,required);
 }
 
 #define LIBAI_HAVE_MODEL_LIST_MAPPED_ROW 1
