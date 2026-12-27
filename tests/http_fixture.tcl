@@ -352,7 +352,7 @@ proc cache_response {provider scenario payload} {
         warm - remote - cache-only - early-cache - cache-tail - split - contradict {}
         cold {set cache 0}
         all {set cache 42}
-        missing {set cache {}}
+        missing - unknown {set cache {}}
         null {set cache null}
         excess {set cache 43}
         negative {set cache -1}
@@ -365,6 +365,7 @@ proc cache_response {provider scenario payload} {
     }
     if {$provider eq "ollama"} {
         set fields {,"prompt_eval_count":42,"eval_count":7}
+        if {$name eq "unknown"} {set fields {}}
         if {$name eq "cache-only"} {set fields {,"eval_count":7}}
         if {$cache ne {} && $name ne "early-cache"} {append fields ",\"prompt_eval_cached_count\":$cache"}
         set head [format {{"message":{"content":%s},"done":false}} $first]
@@ -399,6 +400,10 @@ proc cache_response {provider scenario payload} {
             set usage {{"choices":[],"usage":{"prompt_tokens":10}}}
         }
         set body [expr {$stream?"data: $head\n\ndata: $tail\n\ndata: $usage\n\ndata: \[DONE\]\n\n":$final}]
+        if {$name eq "unknown"} {
+            set final [format {{"choices":[{"index":0,"message":{"role":"assistant","content":%s},"finish_reason":"stop"}],"usage":null}} $full]
+            set body [expr {$stream?"data: $head\n\ndata: $tail\n\ndata: \[DONE\]\n\n":$final}]
+        }
         if {$name eq "remote"} {set body {{"error":{"message":"fixture rejected"}}};if {$stream} {set body "data: $body\n\n"}}
     } else {return [list "400 Bad Request" {}]}
     return [list "200 OK" $body]

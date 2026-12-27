@@ -1075,6 +1075,9 @@ operations only and reset the details before dispatch; successful
 completion publishes them after the sink accepts DONE. An existing
 `request.usage` pointer remains optional and receives its ordinary totals.
 The details include those same totals even without that pointer.
+Both detailed outputs remain zero during callbacks, including DONE, and
+are published only on successful return. The usage pointer may refer to
+`details.usage`; a DONE callback that cancels cannot publish measurements.
 
 Native Ollama supplies `prompt_eval_cached_count` alongside its total
 `prompt_eval_count` in the terminal message (see [Ollama Metrics](
@@ -1101,5 +1104,7 @@ pokud jej poskytovatel skutečně změří. Nula znamená známou nulu,
 chybějící hodnota znamená neznámou hodnotu. Celkový počet vstupních
 tokenů se nemění a zahrnuje i cache. Počet nezískaný z cache lze přesně
 vypočítat jen při znalosti obou konzistentních hodnot. Při chybě se
-výsledné měření nezveřejní. Nové rozhraní nemění původní API ani
+výsledné měření nezveřejní. Oba výstupy zůstávají nulové až do
+úspěšného návratu, i při události DONE. Ukazatel usage smí odkazovat
+přímo na details.usage. Nové rozhraní nemění původní API ani
 výchozí chování, nepředpovídá rychlost a nepřidává další síťové požadavky.

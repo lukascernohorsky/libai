@@ -70,15 +70,16 @@ static int offline(void)
     CHECK(libai_completion_uncached_input(&d,NULL)==-1);
     return 0;
 }
-typedef struct {char text[128];size_t bytes,contents,done;ide_cancel *cancel;int reject;const libai_completion_details *unpublished;} state;
+typedef struct {char text[128];size_t bytes,contents,done;ide_cancel *cancel;int reject;const libai_completion_details *unpublished;const libai_token_usage *unpublished_usage;int cancel_done;} state;
 static int sink(ide_provider_event event,ide_provider_text text,void *arg)
 {
     state *s=arg;
     if(s->unpublished && !clear(*s->unpublished)) return -1;
-    if(event==IDE_PROVIDER_DONE) {s->done++;return s->reject==2;}
+    if(s->unpublished_usage && (s->unpublished_usage->known || s->unpublished_usage->input || s->unpublished_usage->output)) return -1;
+    if(event==IDE_PROVIDER_DONE) {s->done++;if(s->cancel && s->cancel_done) ide_cancel_request(s->cancel);return s->reject==2;}
     if(event!=IDE_PROVIDER_CONTENT || text.len>sizeof s->text-s->bytes) return -1;
     memcpy(s->text+s->bytes,text.data,text.len);s->bytes+=text.len;s->contents++;
-    if(s->cancel) ide_cancel_request(s->cancel);
+    if(s->cancel && !s->cancel_done) ide_cancel_request(s->cancel);
     return s->reject==1;
 }
 static int network(const char *base)
@@ -134,6 +135,19 @@ static int network(const char *base)
         ide_cancel cancel;ide_cancel_init(&cancel);q.cancel=&cancel;s=(state){.cancel=&cancel,.unpublished=&details};
         CHECK(EXEC(p)==IDE_PROVIDER_CANCELLED && s.contents==1 && !s.done && clear(details) && !usage.known);
         s=(state){0};CHECK(EXEC(p)==IDE_PROVIDER_CANCELLED && !s.contents && !s.done && clear(details));q.cancel=NULL;
+        q.usage=&details.usage;details=(libai_completion_details){{99,88,3},77,1};
+        s=(state){.unpublished=&details};
+        CHECK(EXEC(p)==IDE_PROVIDER_OK && s.done==1 && details.usage.input==42 && details.cached_input==30);
+        ide_cancel_init(&cancel);q.cancel=&cancel;s=(state){.cancel=&cancel,.cancel_done=1,.unpublished=&details};
+        CHECK(EXEC(p)==IDE_PROVIDER_CANCELLED && s.done==1 && clear(details));
+        q.cancel=NULL;q.usage=&usage;s=(state){.unpublished=&details,.unpublished_usage=&usage};
+        CHECK(EXEC(p)==IDE_PROVIDER_OK && s.done==1 && usage.input==42 && details.cached_input==30);
+        ide_cancel_init(&cancel);q.cancel=&cancel;s=(state){.cancel=&cancel,.cancel_done=1,.unpublished=&details,.unpublished_usage=&usage};
+        CHECK(EXEC(p)==IDE_PROVIDER_CANCELLED && s.done==1 && clear(details) && !usage.known);q.cancel=NULL;
+        CHECK(snprintf(url,sizeof url,"%s/cache-%s-%s-%s-unknown",base,names[p],kind,mode)>0);
+        details=(libai_completion_details){{99,88,3},77,1};usage=(libai_token_usage){99,88,3};
+        s=(state){.unpublished=&details,.unpublished_usage=&usage};
+        CHECK(EXEC(p)==IDE_PROVIDER_OK && s.done==1 && clear(details) && !usage.known);
     }
     /* Existing legacy behavior remains: valid totals and malformed optional
      * cache metadata are not affected unless caller explicitly opts in. */

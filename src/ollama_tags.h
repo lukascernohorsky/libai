@@ -45,7 +45,9 @@ ide_provider libai_ollama_provider_stop(libai_ollama_stop_config *);
 /* Explicit synchronous per-call details, no shared config output and no
  * additional provider requests. CHAT/STREAM only; details required and
  * reset before dispatch, valid only on success. Existing request usage
- * and error outputs retain their meaning. Borrowed inputs through return. */
+ * and error outputs retain their meaning. Both usage and details remain
+ * zero until successful return; usage may point to details->usage.
+ * Borrowed inputs through return. */
 ide_provider_result libai_ollama_execute_detailed(const libai_ollama_stop_config *,
     const ide_provider_request *,libai_completion_details *,ide_provider_sink,void *);
 

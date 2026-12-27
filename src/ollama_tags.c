@@ -312,8 +312,19 @@ ide_provider_result libai_ollama_execute_detailed(const libai_ollama_stop_config
     *details=(libai_completion_details){0};
     detailed_context c={.cfg=cfg};
     ide_provider provider={&c,NULL,detailed_chat,detailed_chat};
-    ide_provider_result result=ide_provider_execute(&provider,request,sink,arg);
-    if(result==IDE_PROVIDER_OK) *details=c.pending;
+    /* Detailed calls stage both outputs until DONE is accepted and the
+     * final cancellation check succeeds. usage may alias details->usage. */
+    ide_provider_request local;
+    if(request) {
+        local=*request;
+        if(request->usage) *request->usage=(libai_token_usage){0};
+        local.usage=NULL;
+    }
+    ide_provider_result result=ide_provider_execute(&provider,request?&local:NULL,sink,arg);
+    if(result==IDE_PROVIDER_OK) {
+        *details=c.pending;
+        if(request->usage) *request->usage=c.pending.usage;
+    }
     return result;
 }
 
