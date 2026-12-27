@@ -198,9 +198,10 @@ ide_provider libai_ollama_provider_generation(libai_ollama_generation_config *cf
 
 /* Use the ordinary serializer's UTF-8 validation without writing JSON.
  * Model-list identifiers use a smaller bound and forbid control bytes. */
-static int runtime_model_valid(ide_provider_text model)
+#define OLLAMA_MODEL_ID_MAX 1023u
+static int ollama_model_valid(ide_provider_text model)
 {
-    if (!model.data || !model.len || model.len>=1024u) return 0;
+    if (!model.data || !model.len || model.len>OLLAMA_MODEL_ID_MAX) return 0;
     for (size_t i=0;i<model.len;++i) {
         unsigned char c=(unsigned char)model.data[i];
         if (c<32 || c==127) return 0;
@@ -225,7 +226,7 @@ static int runtime_id(const char *json,ide_json_token token,
 ide_provider_result libai_ollama_runtime_decode(const char *json,size_t len,
     ide_provider_text model,libai_ollama_runtime_context *out)
 {
-    if (!out || !runtime_model_valid(model)) return IDE_PROVIDER_INVALID;
+    if (!out || !ollama_model_valid(model)) return IDE_PROVIDER_INVALID;
     ide_json_token *t=malloc(4096u*sizeof *t);
     if (!t) return IDE_PROVIDER_MEMORY;
     ide_provider_result result=IDE_PROVIDER_PROTOCOL;
@@ -277,7 +278,7 @@ ide_provider_result libai_ollama_runtime_query(const char *url,long timeout_ms,
 {
     if (error) *error=(ide_provider_error){IDE_PROVIDER_OK,0};
     ide_provider_result result=IDE_PROVIDER_INVALID;
-    if (!out || !url || timeout_ms<=0 || !runtime_model_valid(model)) goto done;
+    if (!out || !url || timeout_ms<=0 || !ollama_model_valid(model)) goto done;
     if (ide_cancelled(cancel)) {result=IDE_PROVIDER_CANCELLED;goto done;}
     response r={malloc(IDE_JSON_MAX_BYTES),0};
     if (!r.data) {result=IDE_PROVIDER_MEMORY;goto done;}
@@ -289,6 +290,104 @@ ide_provider_result libai_ollama_runtime_query(const char *url,long timeout_ms,
     libai_ollama_runtime_context next;
     if (result==IDE_PROVIDER_OK)
         result=libai_ollama_runtime_decode(r.data,r.len,model,&next);
+    free(r.data);
+    if (ide_cancelled(cancel)) result=IDE_PROVIDER_CANCELLED;
+    if (result==IDE_PROVIDER_OK) *out=next;
+done:
+    if (error) {
+        error->code=result;
+        if (result!=IDE_PROVIDER_HTTP_STATUS) error->http_status=0;
+    }
+    return result;
+}
+
+ide_provider_result libai_ollama_model_context_decode(const char *json,size_t len,
+    libai_ollama_model_context *out)
+{
+    if (!out) return IDE_PROVIDER_INVALID;
+    ide_json_token *t=malloc(4096u*sizeof *t);
+    if (!t) return IDE_PROVIDER_MEMORY;
+    ide_provider_result result=IDE_PROVIDER_PROTOCOL;
+    libai_ollama_model_context observed={0,0};
+    size_t count,info=0,serving=0,details=0,error=0;
+    if (ide_json_parse(json,len,t,4096,&count) || t[0].kind!=IDE_JSON_OBJECT ||
+        unique_keys(json,t,count)) goto done;
+    for (size_t i=1;i<count;i=t[i+1].next) {
+        if (key(json,t[i],"model_info")) info=i+1;
+        else if (key(json,t[i],"serving_context_length")) serving=i+1;
+        else if (key(json,t[i],"details")) details=i+1;
+        else if (key(json,t[i],"error")) error=i+1;
+    }
+    if (error) {
+        if (!info && !serving && !details && t[error].kind==IDE_JSON_STRING)
+            result=IDE_PROVIDER_REMOTE;
+        goto done;
+    }
+    /* Older metadata responses may contain details but no model_info.
+     * Recognize them without guessing a context size from the family,
+     * parameter text, another architecture, or projector metadata. */
+    if ((!info && !serving && !details) ||
+        (details && t[details].kind!=IDE_JSON_OBJECT) ||
+        (serving && libai_usage_number(json,t[serving],&observed.serving_limit)))
+        goto done;
+    if (info && t[info].kind!=IDE_JSON_NULL) {
+        if (t[info].kind!=IDE_JSON_OBJECT) goto done;
+        size_t architecture=0;
+        for (size_t i=info+1;i<t[info].next;i=t[i+1].next)
+            if (key(json,t[i],"general.architecture")) architecture=i+1;
+        if (architecture) {
+            char arch[128];
+            size_t n;
+            if (runtime_id(json,t[architecture],arch,sizeof arch,&n)) goto done;
+            static const char suffix[]=".context_length";
+            char field[sizeof arch+sizeof suffix];
+            memcpy(field,arch,n);
+            memcpy(field+n,suffix,sizeof suffix);
+            for (size_t i=info+1;i<t[info].next;i=t[i+1].next)
+                if (key(json,t[i],field) &&
+                    libai_usage_number(json,t[i+1],&observed.model_limit)) goto done;
+        }
+    }
+    *out=observed;
+    result=IDE_PROVIDER_OK;
+done:
+    free(t);
+    return result;
+}
+
+ide_provider_result libai_ollama_model_context_query(const char *url,long timeout_ms,
+    ide_provider_text model,const ide_cancel *cancel,
+    libai_ollama_model_context *out,ide_provider_error *error)
+{
+    if (error) *error=(ide_provider_error){IDE_PROVIDER_OK,0};
+    ide_provider_result result=IDE_PROVIDER_INVALID;
+    if (!out || !url || timeout_ms<=0 || !ollama_model_valid(model)) goto done;
+    if (ide_cancelled(cancel)) {result=IDE_PROVIDER_CANCELLED;goto done;}
+    /* The ID validator forbids control bytes and validates UTF-8. Only
+     * quotation marks and backslashes require JSON escapes here. The
+     * stack bound accommodates every accepted ID even if all need escaping. */
+    static const char prefix[]="{\"model\":\"";
+    static const char suffix[]="\",\"verbose\":false}";
+    char body[sizeof prefix-1+2*OLLAMA_MODEL_ID_MAX+sizeof suffix];
+    size_t length=sizeof prefix-1;
+    memcpy(body,prefix,length);
+    for (size_t i=0;i<model.len;++i) {
+        char c=model.data[i];
+        if (c=='"' || c=='\\') body[length++]='\\';
+        body[length++]=c;
+    }
+    memcpy(body+length,suffix,sizeof suffix);
+    length+=sizeof suffix-1;
+    response r={malloc(IDE_JSON_MAX_BYTES),0};
+    if (!r.data) {result=IDE_PROVIDER_MEMORY;goto done;}
+    long status=0;
+    ide_provider_request request={.error=error};
+    ide_http_result rc=ide_http_request_cancel(url,body,length,timeout_ms,
+        IDE_JSON_MAX_BYTES,collect,&r,&status,cancel);
+    result=http_result(rc,status,&request);
+    libai_ollama_model_context next;
+    if (result==IDE_PROVIDER_OK)
+        result=libai_ollama_model_context_decode(r.data,r.len,&next);
     free(r.data);
     if (ide_cancelled(cancel)) result=IDE_PROVIDER_CANCELLED;
     if (result==IDE_PROVIDER_OK) *out=next;

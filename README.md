@@ -443,6 +443,35 @@ Dotaz je výslovný, bez automatického načítání modelů nebo komunikace.
 
 
 
+For a separate model maximum or serving-policy snapshot, select the
+optional `LIBAI_HAVE_OLLAMA_MODEL_CONTEXT` API. Call
+`libai_ollama_model_context_query()` with the full caller-configured
+`/api/show` URL, timeout, exact model ID, cancellation and error records.
+The request only posts that model ID and `verbose=false`; it does not
+load the model or trigger inference. The offline
+`libai_ollama_model_context_decode()` accepts an existing response.
+The maximum is extracted from the architecture-specific
+`model_info` context-length key, selected by its exact
+`general.architecture` value (see the upstream
+[Ollama schema](https://github.com/ollama/ollama/blob/main/docs/api.md#show-model-information)).
+The separate `serving_limit` uses the server's reported
+`serving_context_length` (see upstream
+[ShowResponse](https://github.com/ollama/ollama/blob/main/api/types.go)).
+Both are zero if unknown. Neither value is inferred from `num_ctx`
+parameters, model family, projector metadata, requested settings or
+another architecture. In particular neither is the live allocation
+obtained via `/api/ps`; do not overwrite that reported runtime or the
+user's configured request with these metadata values. The caller owns
+model identity and refresh timing; a failed query preserves its output.
+
+**Česky:** Výslovný dotaz na `/api/show` vrací maximum modelu
+(`model_limit`) a samostatnou hodnotu kapacity uváděnou serverem
+pro požadavek bez načtení (`serving_limit`). Nejsou to aktuálně
+alokované tokeny z `/api/ps` ani uživatelem požadovaná konfigurace.
+Chybějící údaje mají hodnotu nula (neznámé), při chybě zůstávají
+původní hodnoty beze změny. Bez automatického dotazování, načítání
+modelu nebo spuštění inference.
+
 Before appending a new turn, `libai_context_plan_append()` can assess its
 prospective input token count against the reported active window and the
 measured current input. It reports whether the turn fits, how many tokens

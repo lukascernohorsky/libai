@@ -243,7 +243,7 @@ if(libai_testing_enabled)
       target_compile_definitions("${target}" PRIVATE LIBAI_TEST_INSTALLED_HEADERS
         "LIBAI_TEST_PACKAGE_VERSION=\"${PROJECT_VERSION}\"")
     endif()
-    if(name MATCHES "^(http|ollama_tags|ollama_runtime|ollama_chat|ollama_stream|llama_provider)$")
+    if(name MATCHES "^(http|ollama_tags|ollama_runtime|ollama_model_context|ollama_chat|ollama_stream|llama_provider)$")
       add_test(NAME "${libai_test_name_prefix}${name}"
         COMMAND "${LIBAI_TCLSH}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/http_fixture.tcl"
                 "$<TARGET_FILE:${target}>")

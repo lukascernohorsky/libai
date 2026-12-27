@@ -27,6 +27,31 @@ proc request {ch} {
             set body [string repeat x 1048577]
         }
         puts -nonewline $ch "HTTP/1.1 $status\r\nContent-Length: [string length $body]\r\nConnection: close\r\n\r\n$body"
+    } elseif {[string match "POST /api/show *" $buffers($ch)] ||
+        [string match "POST /show-* *" $buffers($ch)]} {
+        set payload [string range $buffers($ch) [expr {$end+4}] end]
+        set status "200 OK"
+        set body {{"model_info":{"general.architecture":"mistral3","mistral3.context_length":393216},"serving_context_length":65536}}
+        set expected {{"model":"mistral3:latest","verbose":false}}
+        if {[string match "POST /show-escaped *" $buffers($ch)]} {
+            set expected {{"model":"a\"b\\c","verbose":false}}
+        }
+        if {$payload ne $expected ||
+            ![regexp -nocase {Content-Type: application/json\r\n} $buffers($ch)]} {
+            set status "400 Bad Request"
+            set body {}
+        } elseif {[string match "POST /show-empty *" $buffers($ch)]} {
+            set body {{"model_info":null}}
+        } elseif {[string match "POST /show-bad *" $buffers($ch)]} {
+            set body {{"model_info":{"general.architecture":"mistral3","mistral3.context_length":"unknown"}}}
+        } elseif {[string match "POST /show-http *" $buffers($ch)]} {
+            set status "503 Unavailable"
+        } elseif {[string match "POST /show-limit *" $buffers($ch)]} {
+            set body [string repeat x 1048577]
+        } elseif {[string match "POST /show-remote *" $buffers($ch)]} {
+            set body {{"error":"unavailable"}}
+        }
+        puts -nonewline $ch "HTTP/1.1 $status\r\nContent-Length: [string length $body]\r\nConnection: close\r\n\r\n$body"
     } elseif {[string match "GET /api/tags *" $buffers($ch)]} {
         set body {{"models":[{"name":"abc"}]}}
         puts -nonewline $ch "HTTP/1.1 200 OK\r\nContent-Length: [string length $body]\r\nConnection: close\r\n\r\n$body"

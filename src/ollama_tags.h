@@ -44,4 +44,22 @@ ide_provider_result libai_ollama_runtime_decode(const char *,size_t,
 ide_provider_result libai_ollama_runtime_query(const char *url,long timeout_ms,
     ide_provider_text,const ide_cancel *,libai_ollama_runtime_context *,
     ide_provider_error *);
+#define LIBAI_HAVE_OLLAMA_MODEL_CONTEXT 1
+typedef struct {
+    size_t model_limit;   /* architecture maximum; zero if not reported */
+    size_t serving_limit; /* server-reported per-request limit without load; zero if unknown */
+} libai_ollama_model_context;
+/* Decode an already received /api/show response. The architecture maximum
+ * comes only from model_info's exact general.architecture-selected key;
+ * serving_context_length is separate and neither is the active /api/ps
+ * allocation. Missing/zero values are unknown, failures leave out unchanged. */
+ide_provider_result libai_ollama_model_context_decode(const char *,size_t,
+    libai_ollama_model_context *);
+/* Explicit synchronous POST of the exact model ID to a caller-configured
+ * full /api/show URL (verbose=false). No model load, discovery, retry or
+ * polling; initialize HTTP as usual. On failure out is unchanged and error
+ * describes the result; neither caller configuration nor runtime is changed. */
+ide_provider_result libai_ollama_model_context_query(const char *url,long timeout_ms,
+    ide_provider_text,const ide_cancel *,libai_ollama_model_context *,
+    ide_provider_error *);
 #endif

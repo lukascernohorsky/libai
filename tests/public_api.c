@@ -13,7 +13,7 @@
     LIBAI_HAVE_CONTEXT_SESSION_COMPLETION != 1 || LIBAI_HAVE_CONTEXT_CALIBRATION != 1 || \
     LIBAI_HAVE_CONTEXT_PROMPT_SIZE != 1 || LIBAI_HAVE_USAGE_SUMMARY != 1 || \
     LIBAI_HAVE_USAGE_SUMMARY_MERGE != 1 || LIBAI_HAVE_OLLAMA_GENERATION_OPTIONS != 1 || \
-    LIBAI_HAVE_OLLAMA_RUNTIME_CONTEXT != 1 || LIBAI_HAVE_LLAMA_GENERATION_OPTIONS != 1 || LIBAI_HAVE_LLAMA_MODELS_DECODE != 1 || \
+    LIBAI_HAVE_OLLAMA_RUNTIME_CONTEXT != 1 || LIBAI_HAVE_OLLAMA_MODEL_CONTEXT != 1 || LIBAI_HAVE_LLAMA_GENERATION_OPTIONS != 1 || LIBAI_HAVE_LLAMA_MODELS_DECODE != 1 || \
     LIBAI_HAVE_MODEL_LIST != 1 || LIBAI_HAVE_MODEL_LIST_MEASURE != 1 || \
     LIBAI_HAVE_MODEL_LIST_COPY_ID != 1 || LIBAI_HAVE_MODEL_LIST_SEARCH != 1 || \
     LIBAI_HAVE_MODEL_LIST_FILTER_ROWS != 1 || LIBAI_HAVE_MODEL_LIST_FILTER_INDEX != 1 || \
@@ -89,6 +89,15 @@ int main(void)
     libai_ollama_runtime_context runtime={0};
     if (libai_ollama_runtime_decode(runtime_json,sizeof runtime_json-1,
         (ide_provider_text){"local",5},&runtime) || !runtime.loaded || runtime.runtime_limit!=32768)
+        return 2;
+    const char model_json[]="{\"model_info\":{\"general.architecture\":\"llama\",\"llama.context_length\":393216},\"serving_context_length\":65536}";
+    libai_ollama_model_context model_info={0};
+    ide_provider_error model_error={IDE_PROVIDER_OK,0};
+    if (libai_ollama_model_context_decode(model_json,sizeof model_json-1,&model_info) ||
+        model_info.model_limit!=393216 || model_info.serving_limit!=65536 ||
+        libai_ollama_model_context_query(NULL,5000,(ide_provider_text){"local",5},NULL,&model_info,
+            &model_error)!=IDE_PROVIDER_INVALID || model_error.code!=IDE_PROVIDER_INVALID ||
+        model_info.model_limit!=393216 || model_info.serving_limit!=65536)
         return 2;
     libai_ollama_generation_config ollama={{NULL,5000,NULL},{32768,4096}};
     libai_llama_generation_config llama={{NULL,5000,NULL},{4096}};
