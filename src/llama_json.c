@@ -57,19 +57,38 @@ int libai_llama_decode_frame(const char *p,size_t n,int streaming,ide_json_token
     if(role && (t[role].kind!=IDE_JSON_STRING || !key(p,t[role],"assistant")))
         return -1;
     size_t tools=field(p,t,msg,"tool_calls"), function=field(p,t,msg,"function_call");
-    if((tools && t[tools].kind!=IDE_JSON_NULL) ||
+    /* An explicit empty tool list represents no tools, just like omission
+     * or null. Still reject actual calls and malformed list types. */
+    if((tools && t[tools].kind!=IDE_JSON_NULL &&
+        (t[tools].kind!=IDE_JSON_ARRAY || t[tools].next!=tools+1)) ||
         (function && t[function].kind!=IDE_JSON_NULL)) return -1;
     size_t metadata=field(p,t,msg,"reasoning_content");
     if(metadata && t[metadata].kind!=IDE_JSON_STRING && t[metadata].kind!=IDE_JSON_NULL) return -1;
     int nonempty_metadata=metadata && t[metadata].kind==IDE_JSON_STRING &&
         t[metadata].end-t[metadata].start>2;
+    size_t refusal=field(p,t,msg,"refusal");
+    if(refusal && t[refusal].kind!=IDE_JSON_STRING && t[refusal].kind!=IDE_JSON_NULL) return -1;
+    int nonempty_refusal=refusal && t[refusal].kind==IDE_JSON_STRING &&
+        t[refusal].end-t[refusal].start>2;
     size_t data=field(p,t,msg,"content");
+    if(data && t[data].kind!=IDE_JSON_STRING && t[data].kind!=IDE_JSON_NULL) return -1;
+    if(nonempty_refusal) {
+        /* An explicit refusal isn't an ordinary answered completion. Do
+         * not copy its text or the associated content, reasoning or usage. */
+        if(!streaming && (!v.finished || !role)) return -1;
+        out->remote_error=1;
+        return 0;
+    }
     if(data && t[data].kind!=IDE_JSON_NULL) {
         if(decode(p,t[data],content,cc,&v.content_len)) return -1;
         v.has_content=1;
     }
     if(!streaming && (!v.has_content || !v.finished || !role)) return -1;
-    if(streaming && !v.has_content && !v.finished && !role && !nonempty_metadata) return -1;
+    /* A genuinely empty delta can be a no-op compatible stream frame.
+     * It does not complete the stream (finish_reason and [DONE] are still
+     * required), and arbitrary unknown-field-only deltas remain invalid. */
+    if(streaming && !v.has_content && !v.finished && !role && !nonempty_metadata &&
+        t[msg].next!=msg+1) return -1;
     *out=v;
     if(ignored_metadata) *ignored_metadata=nonempty_metadata;
     return 0;

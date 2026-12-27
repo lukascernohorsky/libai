@@ -1016,3 +1016,39 @@ Libai zachovává pořadí a přesné bajty, nevykonává akce a nijak samostatn
 neořezává vrácenou odpověď. V režimu JSON objektu musí i po ukončení
 odpovědi projít kompletní validace objektu. Původní API a výchozí chování
 zůstávají beze změny.
+
+### Compatible completion metadata
+
+The llama.cpp-compatible chat decoder accepts an explicitly empty
+`tool_calls` list as no tool calls, consistent with the native Ollama
+adapter. The existing text-only restriction still rejects nonempty tool
+lists, malformed types and actual function calls. A genuinely empty
+streaming `delta` object with a null finish reason is a no-op, not an
+answer or terminal event; unknown-field-only deltas remain invalid. A
+valid finish reason and complete SSE `[DONE]` are still required.
+
+The compatible response may also contain a nullable string `refusal`
+field, as defined in the [completion schema](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create)
+and [streaming schema](https://developers.openai.com/api/reference/resources/chat/subresources/completions/streaming-events).
+Absent, null or empty refusal metadata does not change ordinary text
+handling. A nonempty explicit refusal is reported as `IDE_PROVIDER_REMOTE`,
+including a refusal-only response without visible content. Its text,
+associated frame content and reasoning metadata are not copied into the
+result. The ordinary streaming caller may already have received earlier
+provisional content, which must be discarded when the operation fails;
+JSON-object mode withholds all content until successful completion. No
+DONE event or successful usage measurement is produced after the refusal.
+Malformed refusal types remain protocol errors, not successful responses.
+This changes no request bytes, public structures or symbols and does not
+introduce tool handling, action execution, retries or fallback.
+
+**Česky:** Kompatibilní rozhraní llama.cpp nyní považuje prázdný seznam
+`tool_calls` za absenci volání nástrojů; skutečné volání se nadále odmítá.
+Prázdný objekt `delta` bez ukončovacího důvodu je pouze prázdná průběžná
+část, nikoli dokončení. Vždy je nutný platný konec odpovědi a značka
+`[DONE]`. Neprázdné pole `refusal` znamená explicitní odmítnutí
+poskytovatele (`IDE_PROVIDER_REMOTE`); jeho obsah ani související text
+či metadata z tohoto rámce se nepředávají. Předchozí průběžný text je
+při chybě nutné zahodit; režim JSON objektu čeká na úspěšné dokončení
+celé odpovědi. Měření tokenů se při neúspěchu nepovažuje za platné.
+Původní API, ABI i odesílané požadavky zůstávají beze změny.

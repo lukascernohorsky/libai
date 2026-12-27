@@ -262,6 +262,76 @@ proc stop_response {provider scenario payload} {
     }
     return [list "200 OK" $body]
 }
+# Ordinary compatible completion shapes: no tools, empty delta and
+# explicit refusal metadata. All strings are inert loopback fixture data.
+proc completion_response {provider scenario payload} {
+    if {![regexp {^(chat|stream)-(text|json)-([a-z-]+)$} $scenario -> kind mode name]} {return [list "400 Bad Request" {}]}
+    set stream [expr {$kind eq "stream"}]
+    set expected [format "\{\"model\":\"abc\",\"messages\":\[\{\"role\":\"user\",\"content\":\"hi\"\}\],\"stream\":%s" [expr {$stream?"true":"false"}]]
+    if {$provider eq "ollama" && $mode eq "json"} {append expected {,"format":"json"}}
+    if {$provider eq "llama" && $mode eq "json"} {append expected {,"response_format":{"type":"json_object"}}}
+    if {$provider eq "llama" && $stream} {append expected {,"stream_options":{"include_usage":true}}}
+    append expected "\}"
+    if {$payload ne $expected} {return [list "400 Bad Request" {}]}
+    if {$mode eq "text"} {set a vis;set b ible} else {set a "\{\"a\":";set b "1\}"}
+    set first [format_quote $a];set second [format_quote $b];set full [format_quote $a$b]
+    set extra {}
+    switch -- $name {
+        empty-tools {set extra {,"tool_calls":[]}}
+        null-tools {set extra {,"tool_calls":null}}
+        real-tool {set extra {,"tool_calls":[{}]}}
+        malformed-tools {set extra {,"tool_calls":{}}}
+        function {set extra {,"function_call":{}}}
+    }
+    if {$provider eq "ollama"} {
+        if {$name ni {empty-tools null-tools real-tool malformed-tools function}} {return [list "400 Bad Request" {}]}
+        set head [format {{"message":{"content":%s%s},"done":false}} $first $extra]
+        set tail [format {{"message":{"content":%s%s},"done":true,"done_reason":"stop","prompt_eval_count":42,"eval_count":7}} $second $extra]
+        set final [format {{"message":{"role":"assistant","content":%s%s},"done":true,"done_reason":"stop","prompt_eval_count":42,"eval_count":7}} $full $extra]
+        set body [expr {$stream?"$head\n$tail\n":$final}]
+    } elseif {$provider eq "llama"} {
+        if {$name eq "inert-refusal"} {set extra {,"refusal":null}}
+        set head [format {{"choices":[{"index":0,"delta":{"content":%s%s},"finish_reason":null}]}} $first $extra]
+        set tail [format {{"choices":[{"index":0,"delta":{"content":%s%s},"finish_reason":"stop"}]}} $second $extra]
+        set complete [format {{"choices":[{"index":0,"delta":{"content":%s},"finish_reason":null}]}} $full]
+        set final [format {{"choices":[{"index":0,"message":{"role":"assistant","content":%s%s},"finish_reason":"stop"}],"usage":{"prompt_tokens":42,"completion_tokens":7}}} $full $extra]
+        set empty {{"choices":[{"index":0,"delta":{},"finish_reason":null}]}}
+        set usage {{"choices":[],"usage":{"prompt_tokens":42,"completion_tokens":7}}}
+        set done "data: \[DONE\]\n\n"
+        set only {{"choices":[{"index":0,"delta":{"refusal":"not-output"},"finish_reason":null}]}}
+        set mixed [format {{"choices":[{"index":0,"delta":{"content":%s,"refusal":"not-output","reasoning_content":"not-output"},"finish_reason":"stop"}]}} $full]
+        set invalid {{"choices":[{"index":0,"delta":{"content":"not-output","refusal":12},"finish_reason":null}]}}
+        if {!$stream} {
+            set body $final
+            switch -- $name {
+                refusal-only {set body {{"choices":[{"index":0,"message":{"role":"assistant","content":null,"refusal":"not-output"},"finish_reason":"stop"}],"usage":{"prompt_tokens":42,"completion_tokens":7}}}}
+                refusal-mixed {set body [format {{"choices":[{"index":0,"message":{"role":"assistant","content":%s,"refusal":"not-output","reasoning_content":"not-output"},"finish_reason":"stop"}],"usage":{"prompt_tokens":42,"completion_tokens":7}}} $full]}
+                refusal-invalid {set body [format {{"choices":[{"index":0,"message":{"role":"assistant","content":%s,"refusal":12},"finish_reason":"stop"}]}} $full]}
+            }
+        } else {
+            set body "data: $head\n\ndata: $tail\n\ndata: $usage\n\n$done"
+            switch -- $name {
+                inert-refusal {
+                    set tail [format {{"choices":[{"index":0,"delta":{"content":%s,"refusal":""},"finish_reason":"stop"}]}} $second]
+                    set body "data: $head\n\ndata: $tail\n\ndata: $usage\n\n$done"
+                }
+                empty-delta {set body "data: $empty\n\ndata: $head\n\ndata: $empty\n\ndata: $tail\n\ndata: $usage\n\n$done"}
+                refusal-only {set body "data: $only\n\n$done"}
+                refusal-mixed {set body "data: $mixed\n\ndata: $usage\n\n$done"}
+                refusal-after {set body "data: $complete\n\ndata: $mixed\n\ndata: $usage\n\n$done"}
+                refusal-invalid {set body "data: $invalid\n\n$done"}
+                unknown-only {
+                    set unknown {{"choices":[{"index":0,"delta":{"unrecognized":"data"},"finish_reason":null}]}}
+                    set body "data: $unknown\n\ndata: $tail\n\n$done"
+                }
+                empty-incomplete {set body "data: $empty\n\n$done"}
+                empty-after-stop {set body "data: $head\n\ndata: $tail\n\ndata: $empty\n\n$done"}
+                missing-done {set body "data: $head\n\ndata: $tail\n\ndata: $usage\n\n"}
+            }
+        }
+    } else {return [list "400 Bad Request" {}]}
+    return [list "200 OK" $body]
+}
 proc request {ch} {
     global buffers
     append buffers($ch) [read $ch]
@@ -269,7 +339,20 @@ proc request {ch} {
     if {$end < 0 && ![eof $ch]} {return}
     if {[regexp -nocase {Content-Length: ([0-9]+)} $buffers($ch) -> n] &&
         [string length $buffers($ch)] < $end+4+$n && ![eof $ch]} {return}
-    if {[regexp {^POST /stop-(ollama|llama)-([a-z-]+) HTTP/} $buffers($ch) -> provider scenario]} {
+    if {[regexp {^POST /completion-(ollama|llama)-([a-z-]+) HTTP/} $buffers($ch) -> provider scenario]} {
+        set payload [string range $buffers($ch) [expr {$end+4}] end]
+        lassign [completion_response $provider $scenario $payload] status body
+        set header "HTTP/1.1 $status\r\nContent-Length: [string length $body]\r\nConnection: close\r\n\r\n"
+        if {$status eq "200 OK" && $scenario in {stream-text-empty-delta stream-json-refusal-after}} {
+            set cut [expr {[string length $body]/2}]
+            puts -nonewline $ch "$header[string range $body 0 $cut]"
+            fileevent $ch readable {}
+            unset buffers($ch)
+            after 10 [list slow_finish $ch [string range $body [expr {$cut+1}] end]]
+            return
+        }
+        puts -nonewline $ch "$header$body"
+    } elseif {[regexp {^POST /stop-(ollama|llama)-([a-z-]+) HTTP/} $buffers($ch) -> provider scenario]} {
         set payload [string range $buffers($ch) [expr {$end+4}] end]
         lassign [stop_response $provider $scenario $payload] status body
         puts -nonewline $ch "HTTP/1.1 $status\r\nContent-Length: [string length $body]\r\nConnection: close\r\n\r\n$body"

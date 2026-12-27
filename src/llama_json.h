@@ -12,6 +12,10 @@ typedef struct {
 /* One text-only choice (index 0), full message or streaming delta.
  * Caller owns disjoint token/output buffers. No remote error text exposed.
  * Return -1 on invalid/unsupported protocol, 0 on valid reply or remote error.
+ * An explicit nonempty compatible refusal is a remote error; associated
+ * content, refusal text, reasoning and usage are not copied. Empty tool
+ * lists and genuinely empty nonterminal deltas do not imply tool execution
+ * or completion. Actual tool/function calls remain unsupported.
  * Streaming caller must separately validate finish state and SSE [DONE]. */
 int ide_llama_decode(const char *,size_t,int streaming,ide_json_token *,size_t,
     char *,size_t,ide_llama_reply *);
