@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 #include "llama_provider.h"
 #include "http.h"
+#include "token_usage_json.h"
 #include "chat_request.h"
 #include "llama_json.h"
 #include "json_strings.h"
@@ -105,6 +106,8 @@ typedef struct {
     ide_provider_result failure;
     int finished,truncated,usage_tail,text_seen,metadata_seen;
     libai_token_usage usage;
+    int detailed;
+    libai_completion_details detail;
 } stream;
 /* A later usage event can revise a measured count, but an omitted count
  * does not cancel a measurement already received in this completion. */
@@ -118,16 +121,20 @@ static int record(void *arg,const char *p,size_t n)
 {
     stream *s=arg;
     ide_llama_reply reply;
+    libai_completion_details frame={0};
     int metadata;
     if(ide_cancelled(s->cancel)) {s->failure=IDE_PROVIDER_CANCELLED;return -1;}
-    if(libai_llama_decode_frame(p,n,1,s->tokens,1024,s->content,
-        IDE_JSON_MAX_BYTES+1u,&reply,&metadata)) {
+    if(libai_llama_decode_detailed_frame(p,n,1,s->tokens,1024,s->content,
+        IDE_JSON_MAX_BYTES+1u,&reply,&metadata,s->detailed?&frame:NULL)) {
         s->failure=IDE_PROVIDER_PROTOCOL;return -1;
     }
     if(reply.usage_only) {
         if(!s->finished || s->usage_tail) {s->failure=IDE_PROVIDER_PROTOCOL;return -1;}
         s->usage_tail=1;
         update_usage(&s->usage,reply.usage);
+        if(frame.cached_input_known) {
+            s->detail.cached_input=frame.cached_input;s->detail.cached_input_known=1;
+        }
         return 0;
     }
     if(s->finished) {s->failure=IDE_PROVIDER_PROTOCOL;return -1;}
@@ -144,6 +151,9 @@ static int record(void *arg,const char *p,size_t n)
     s->text_seen |= reply.has_content && reply.content_len!=0;
     s->metadata_seen |= metadata;
     update_usage(&s->usage,reply.usage);
+    if(frame.cached_input_known) {
+        s->detail.cached_input=frame.cached_input;s->detail.cached_input_known=1;
+    }
     s->finished=reply.finished;
     s->truncated=reply.truncated;
     if(ide_cancelled(s->cancel)) {s->failure=IDE_PROVIDER_CANCELLED;return -1;}
@@ -158,7 +168,8 @@ static int receive_stream(const char *p,size_t n,void *arg)
 }
 static ide_provider_result chat_with_options(const ide_llama_config *cfg,
     libai_llama_generation_options options,libai_sampling_options sampling,libai_response_format format,
-    libai_stop_sequences stop,const ide_provider_request *q,ide_provider_sink sink,void *arg)
+    libai_stop_sequences stop,const ide_provider_request *q,ide_provider_sink sink,void *arg,
+    libai_completion_details *details)
 {
     if(!(libai_llama_config_capabilities(cfg) & LIBAI_CAP_CHAT) ||
         !libai_sampling_options_valid(sampling) || !libai_response_format_valid(format) ||
@@ -187,7 +198,7 @@ static ide_provider_result chat_with_options(const ide_llama_config *cfg,
         result=IDE_PROVIDER_INVALID;goto done;
     }
     body_len=base_len;
-    if(streaming && q->usage) {
+    if(streaming && (q->usage || details)) {
         if(sizeof usage_suffix-2 > IDE_JSON_MAX_BYTES-body_len) {
             result=IDE_PROVIDER_LIMIT;goto done;
         }
@@ -199,7 +210,7 @@ static ide_provider_result chat_with_options(const ide_llama_config *cfg,
     if(!body) goto done;
     if(libai_llama_request_stop(model,messages,q->count,streaming,options,sampling,format,stop,body,body_len+1u,&len) ||
         len!=base_len || !len || body[len-1]!='}') {result=IDE_PROVIDER_INVALID;goto done;}
-    if(streaming && q->usage) {
+    if(streaming && (q->usage || details)) {
         memcpy(body+len-1,usage_suffix,sizeof usage_suffix);
         len=body_len;
     }
@@ -214,6 +225,7 @@ static ide_provider_result chat_with_options(const ide_llama_config *cfg,
             if(!structured.data) {result=IDE_PROVIDER_MEMORY;goto done;}
         }
         stream s={0};
+        s.detailed=details!=NULL;
         if(structured.data) s.structured=&structured;
         s.tokens=tokens;s.content=content;s.sink=sink;s.arg=arg;s.cancel=q->cancel;
         ide_sse_init(&s.framing,r.data,IDE_JSON_MAX_BYTES,event,IDE_JSON_MAX_BYTES);
@@ -226,6 +238,8 @@ static ide_provider_result chat_with_options(const ide_llama_config *cfg,
         /* A truncated/refused completion must not enter successful history. */
         if(s.truncated) {result=IDE_PROVIDER_REMOTE;goto done;}
         if(s.metadata_seen && !s.text_seen) {result=IDE_PROVIDER_PROTOCOL;goto done;}
+        s.detail.usage=s.usage;
+        if(details && !libai_completion_cache_consistent(&s.detail)) {result=IDE_PROVIDER_PROTOCOL;goto done;}
         if(structured.data) {
             result=libai_json_object_validate((ide_provider_text){structured.data,structured.len});
             if(result!=IDE_PROVIDER_OK) goto done;
@@ -235,14 +249,17 @@ static ide_provider_result chat_with_options(const ide_llama_config *cfg,
             }
         }
         if(q->usage) *q->usage=s.usage;
+        if(details) *details=s.detail;
     } else {
         ide_http_result rc=ide_http_request_cancel(cfg->chat_url,body,len,cfg->timeout_ms,
             IDE_JSON_MAX_BYTES,collect,&r,&status,q->cancel);
         result=http_result(rc,status,q);
         if(result!=IDE_PROVIDER_OK) goto done;
         ide_llama_reply reply;
+        libai_completion_details detail={0};
         int metadata;
-        if(libai_llama_decode_frame(r.data,r.len,0,tokens,1024,content,IDE_JSON_MAX_BYTES+1u,&reply,&metadata)) {
+        if(libai_llama_decode_detailed_frame(r.data,r.len,0,tokens,1024,content,IDE_JSON_MAX_BYTES+1u,
+            &reply,&metadata,details?&detail:NULL)) {
             result=IDE_PROVIDER_PROTOCOL;goto done;
         }
         if(reply.remote_error || reply.truncated) {result=IDE_PROVIDER_REMOTE;goto done;}
@@ -256,6 +273,7 @@ static ide_provider_result chat_with_options(const ide_llama_config *cfg,
             result=IDE_PROVIDER_SINK;goto done;
         }
         if(q->usage) *q->usage=reply.usage;
+        if(details) *details=detail;
     }
     if(ide_cancelled(q->cancel)) {result=IDE_PROVIDER_CANCELLED;goto done;}
     if(sink(IDE_PROVIDER_DONE,(ide_provider_text){NULL,0},arg)) result=IDE_PROVIDER_SINK;
@@ -266,7 +284,7 @@ done:
 static ide_provider_result chat(void *ctx,const ide_provider_request *q,
     ide_provider_sink sink,void *arg)
 {
-    return chat_with_options(ctx,(libai_llama_generation_options){0},(libai_sampling_options){0},LIBAI_RESPONSE_TEXT,(libai_stop_sequences){0},q,sink,arg);
+    return chat_with_options(ctx,(libai_llama_generation_options){0},(libai_sampling_options){0},LIBAI_RESPONSE_TEXT,(libai_stop_sequences){0},q,sink,arg,NULL);
 }
 static ide_provider_result generation_models(void *ctx,const ide_provider_request *q,
     ide_provider_sink sink,void *arg)
@@ -279,7 +297,7 @@ static ide_provider_result generation_chat(void *ctx,const ide_provider_request 
 {
     const libai_llama_generation_config *cfg=ctx;
     if (!cfg) return IDE_PROVIDER_INVALID;
-    return chat_with_options(&cfg->transport,cfg->generation,(libai_sampling_options){0},LIBAI_RESPONSE_TEXT,(libai_stop_sequences){0},q,sink,arg);
+    return chat_with_options(&cfg->transport,cfg->generation,(libai_sampling_options){0},LIBAI_RESPONSE_TEXT,(libai_stop_sequences){0},q,sink,arg,NULL);
 }
 ide_provider ide_llama_provider(ide_llama_config *cfg)
 {
@@ -301,7 +319,7 @@ static ide_provider_result sampling_chat(void *ctx,const ide_provider_request *q
 {
     const libai_llama_sampling_config *cfg=ctx;
     if(!cfg) return IDE_PROVIDER_INVALID;
-    return chat_with_options(&cfg->transport,cfg->generation,cfg->sampling,LIBAI_RESPONSE_TEXT,(libai_stop_sequences){0},q,sink,arg);
+    return chat_with_options(&cfg->transport,cfg->generation,cfg->sampling,LIBAI_RESPONSE_TEXT,(libai_stop_sequences){0},q,sink,arg,NULL);
 }
 ide_provider libai_llama_provider_sampling(libai_llama_sampling_config *cfg)
 {
@@ -319,7 +337,7 @@ static ide_provider_result format_chat(void *ctx,const ide_provider_request *q,
 {
     const libai_llama_format_config *cfg=ctx;
     if(!cfg) return IDE_PROVIDER_INVALID;
-    return chat_with_options(&cfg->transport,cfg->generation,cfg->sampling,cfg->format,(libai_stop_sequences){0},q,sink,arg);
+    return chat_with_options(&cfg->transport,cfg->generation,cfg->sampling,cfg->format,(libai_stop_sequences){0},q,sink,arg,NULL);
 }
 ide_provider libai_llama_provider_format(libai_llama_format_config *cfg)
 {
@@ -338,9 +356,34 @@ static ide_provider_result stop_chat(void *ctx,const ide_provider_request *q,
     const libai_llama_stop_config *cfg=ctx;
     if(!cfg) return IDE_PROVIDER_INVALID;
     return chat_with_options(&cfg->base.transport,cfg->base.generation,cfg->base.sampling,
-        cfg->base.format,cfg->stop,q,sink,arg);
+        cfg->base.format,cfg->stop,q,sink,arg,NULL);
 }
 ide_provider libai_llama_provider_stop(libai_llama_stop_config *cfg)
 {
     return (ide_provider){cfg,stop_models,stop_chat,stop_chat};
+}
+
+typedef struct {
+    const libai_llama_stop_config *cfg;
+    libai_completion_details pending;
+} detailed_context;
+static ide_provider_result detailed_chat(void *ctx,const ide_provider_request *q,
+    ide_provider_sink sink,void *arg)
+{
+    detailed_context *c=ctx;
+    const libai_llama_stop_config *cfg=c->cfg;
+    if(!cfg) return IDE_PROVIDER_INVALID;
+    return chat_with_options(&cfg->base.transport,cfg->base.generation,cfg->base.sampling,
+        cfg->base.format,cfg->stop,q,sink,arg,&c->pending);
+}
+ide_provider_result libai_llama_execute_detailed(const libai_llama_stop_config *cfg,
+    const ide_provider_request *q,libai_completion_details *details,ide_provider_sink sink,void *arg)
+{
+    if(!details) return ide_provider_execute(NULL,q,sink,arg);
+    *details=(libai_completion_details){0};
+    detailed_context c={.cfg=cfg};
+    ide_provider provider={&c,NULL,detailed_chat,detailed_chat};
+    ide_provider_result result=ide_provider_execute(&provider,q,sink,arg);
+    if(result==IDE_PROVIDER_OK) *details=c.pending;
+    return result;
 }

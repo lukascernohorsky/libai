@@ -332,6 +332,77 @@ proc completion_response {provider scenario payload} {
     } else {return [list "400 Bad Request" {}]}
     return [list "200 OK" $body]
 }
+# Ordinary provider token totals include cached prompt tokens. Optional
+# cache metadata can be unknown/zero/measured, and compatible usage fields
+# can arrive on the terminal choice and/or subsequent usage-only chunk.
+proc cache_response {provider scenario payload} {
+    if {![regexp {^(chat|stream)-(text|json)-([a-z-]+)$} $scenario -> kind mode name]} {return [list "400 Bad Request" {}]}
+    set stream [expr {$kind eq "stream"}]
+    set expected [format "\{\"model\":\"abc\",\"messages\":\[\{\"role\":\"user\",\"content\":\"hi\"\}\],\"stream\":%s" [expr {$stream?"true":"false"}]]
+    if {$provider eq "ollama" && $mode eq "json"} {append expected {,"format":"json"}}
+    if {$provider eq "llama" && $mode eq "json"} {append expected {,"response_format":{"type":"json_object"}}}
+    if {$provider eq "llama" && $stream} {append expected {,"stream_options":{"include_usage":true}}}
+    append expected "\}"
+    if {$payload ne $expected} {return [list "400 Bad Request" {}]}
+    if {$name eq "rejected"} {return [list "422 Unprocessable Entity" {}]}
+    if {$mode eq "text"} {set a vis;set b ible} else {set a "\{\"a\":";set b "1\}"}
+    set first [format_quote $a];set second [format_quote $b];set full [format_quote $a$b]
+    set cache 30;set reason stop
+    switch -- $name {
+        warm - remote - cache-only - early-cache - cache-tail - split - contradict {}
+        cold {set cache 0}
+        all {set cache 42}
+        missing {set cache {}}
+        null {set cache null}
+        excess {set cache 43}
+        negative {set cache -1}
+        fraction {set cache 1.5}
+        string {set cache {"30"}}
+        overflow {set cache 184467440737095516160}
+        malformed {set cache {[]}}
+        truncated {set reason length}
+        default {return [list "400 Bad Request" {}]}
+    }
+    if {$provider eq "ollama"} {
+        set fields {,"prompt_eval_count":42,"eval_count":7}
+        if {$name eq "cache-only"} {set fields {,"eval_count":7}}
+        if {$cache ne {} && $name ne "early-cache"} {append fields ",\"prompt_eval_cached_count\":$cache"}
+        set head [format {{"message":{"content":%s},"done":false}} $first]
+        if {$name eq "early-cache"} {set head [format {{"message":{"content":%s},"done":false,"prompt_eval_cached_count":30}} $first]}
+        set tail [format {{"message":{"content":%s},"done":true,"done_reason":"%s"%s}} $second $reason $fields]
+        set final [format {{"message":{"role":"assistant","content":%s},"done":true,"done_reason":"%s"%s}} $full $reason $fields]
+        set body [expr {$stream?"$head\n$tail\n":$final}]
+        if {$name eq "remote"} {set body {{"error":"fixture rejected"}};if {$stream} {append body "\n"}}
+    } elseif {$provider eq "llama"} {
+        set fields {"prompt_tokens":42,"completion_tokens":7}
+        if {$name eq "cache-only"} {set fields {"completion_tokens":7}}
+        if {$cache ne {}} {
+            if {$name eq "malformed" || $cache eq "null"} {append fields ",\"prompt_tokens_details\":$cache"} else {
+                append fields ",\"prompt_tokens_details\":\{\"cached_tokens\":$cache\}"
+            }
+        }
+        set head [format {{"choices":[{"index":0,"delta":{"content":%s},"finish_reason":null}]}} $first]
+        set tail [format {{"choices":[{"index":0,"delta":{"content":%s},"finish_reason":"%s"}]}} $second $reason]
+        set usage [format {{"choices":[],"usage":{%s}}} $fields]
+        set final [format {{"choices":[{"index":0,"message":{"role":"assistant","content":%s},"finish_reason":"%s"}],"usage":{%s}}} $full $reason $fields]
+        if {$name eq "cache-tail"} {
+            set head [format {{"choices":[{"index":0,"delta":{"content":%s},"finish_reason":null}],"usage":{"prompt_tokens":42,"prompt_tokens_details":{"cached_tokens":30}}}} $first]
+            set tail [format {{"choices":[{"index":0,"delta":{"content":%s},"finish_reason":"stop"}],"usage":{"completion_tokens":7}}} $second]
+            set usage {{"choices":[],"usage":{"prompt_tokens_details":{"cached_tokens":0}}}}
+        } elseif {$name eq "split"} {
+            set head [format {{"choices":[{"index":0,"delta":{"content":%s},"finish_reason":null}],"usage":{"prompt_tokens_details":{"cached_tokens":30}}}} $first]
+            set tail [format {{"choices":[{"index":0,"delta":{"content":%s},"finish_reason":"stop"}],"usage":{"prompt_tokens":42}}} $second]
+            set usage {{"choices":[],"usage":{"completion_tokens":7,"prompt_tokens_details":null}}}
+        } elseif {$name eq "contradict"} {
+            set head [format {{"choices":[{"index":0,"delta":{"content":%s},"finish_reason":null}],"usage":{"prompt_tokens":42,"prompt_tokens_details":{"cached_tokens":30}}}} $first]
+            set tail [format {{"choices":[{"index":0,"delta":{"content":%s},"finish_reason":"stop"}],"usage":{"completion_tokens":7}}} $second]
+            set usage {{"choices":[],"usage":{"prompt_tokens":10}}}
+        }
+        set body [expr {$stream?"data: $head\n\ndata: $tail\n\ndata: $usage\n\ndata: \[DONE\]\n\n":$final}]
+        if {$name eq "remote"} {set body {{"error":{"message":"fixture rejected"}}};if {$stream} {set body "data: $body\n\n"}}
+    } else {return [list "400 Bad Request" {}]}
+    return [list "200 OK" $body]
+}
 proc request {ch} {
     global buffers
     append buffers($ch) [read $ch]
@@ -339,7 +410,20 @@ proc request {ch} {
     if {$end < 0 && ![eof $ch]} {return}
     if {[regexp -nocase {Content-Length: ([0-9]+)} $buffers($ch) -> n] &&
         [string length $buffers($ch)] < $end+4+$n && ![eof $ch]} {return}
-    if {[regexp {^POST /completion-(ollama|llama)-([a-z-]+) HTTP/} $buffers($ch) -> provider scenario]} {
+    if {[regexp {^POST /cache-(ollama|llama)-([a-z-]+) HTTP/} $buffers($ch) -> provider scenario]} {
+        set payload [string range $buffers($ch) [expr {$end+4}] end]
+        lassign [cache_response $provider $scenario $payload] status body
+        set header "HTTP/1.1 $status\r\nContent-Length: [string length $body]\r\nConnection: close\r\n\r\n"
+        if {$status eq "200 OK" && $scenario in {stream-text-warm stream-json-cache-tail}} {
+            set cut [expr {[string length $body]*3/4}]
+            puts -nonewline $ch "$header[string range $body 0 $cut]"
+            fileevent $ch readable {}
+            unset buffers($ch)
+            after 10 [list slow_finish $ch [string range $body [expr {$cut+1}] end]]
+            return
+        }
+        puts -nonewline $ch "$header$body"
+    } elseif {[regexp {^POST /completion-(ollama|llama)-([a-z-]+) HTTP/} $buffers($ch) -> provider scenario]} {
         set payload [string range $buffers($ch) [expr {$end+4}] end]
         lassign [completion_response $provider $scenario $payload] status body
         set header "HTTP/1.1 $status\r\nContent-Length: [string length $body]\r\nConnection: close\r\n\r\n"

@@ -15,6 +15,27 @@ static inline int libai_usage_total(libai_token_usage u,size_t *total)
     return 0;
 }
 
+#define LIBAI_HAVE_COMPLETION_CACHE_DETAILS 1
+/* Total input/output are unchanged provider-reported usage. Cached input
+ * is a subset of input, not additional tokens. An absent cache measurement
+ * is different from an explicitly reported zero. */
+typedef struct {
+    libai_token_usage usage;
+    size_t cached_input;
+    unsigned cached_input_known;
+} libai_completion_details;
+/* Return -1/zero when either measurement is unknown or inconsistent.
+ * Do not substitute a heuristic for actual uncached prompt work. */
+static inline int libai_completion_uncached_input(const libai_completion_details *details,size_t *out)
+{
+    if(!out) return -1;
+    *out=0;
+    if(!details || details->cached_input_known!=1u ||
+        !(details->usage.known & LIBAI_USAGE_INPUT) || details->cached_input>details->usage.input) return -1;
+    *out=details->usage.input-details->cached_input;
+    return 0;
+}
+
 #define LIBAI_HAVE_USAGE_SUMMARY 1
 /* Caller-owned aggregate of successful completions, initially all zero.
  * The token sums cover only measured fields; missing counts are not zeros.

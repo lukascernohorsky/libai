@@ -17,7 +17,7 @@
     LIBAI_HAVE_CONTEXT_SESSION_COMPLETION != 1 || LIBAI_HAVE_CONTEXT_CALIBRATION != 1 || \
     LIBAI_HAVE_CONTEXT_PROMPT_SIZE != 1 || LIBAI_HAVE_USAGE_SUMMARY != 1 || \
     LIBAI_HAVE_USAGE_SUMMARY_MERGE != 1 || LIBAI_HAVE_OLLAMA_GENERATION_OPTIONS != 1 || \
-    LIBAI_HAVE_OLLAMA_RUNTIME_CONTEXT != 1 || LIBAI_HAVE_OLLAMA_MODEL_CONTEXT != 1 || LIBAI_HAVE_TEXT_METADATA_FRAMES != 1 || LIBAI_HAVE_SAMPLING_OPTIONS != 1 || LIBAI_HAVE_JSON_OBJECT_RESPONSE != 1 || LIBAI_HAVE_STOP_SEQUENCES != 1 || LIBAI_HAVE_LLAMA_GENERATION_OPTIONS != 1 || LIBAI_HAVE_LLAMA_MODELS_DECODE != 1 || \
+    LIBAI_HAVE_OLLAMA_RUNTIME_CONTEXT != 1 || LIBAI_HAVE_OLLAMA_MODEL_CONTEXT != 1 || LIBAI_HAVE_TEXT_METADATA_FRAMES != 1 || LIBAI_HAVE_SAMPLING_OPTIONS != 1 || LIBAI_HAVE_JSON_OBJECT_RESPONSE != 1 || LIBAI_HAVE_STOP_SEQUENCES != 1 || LIBAI_HAVE_COMPLETION_CACHE_DETAILS != 1 || LIBAI_HAVE_LLAMA_GENERATION_OPTIONS != 1 || LIBAI_HAVE_LLAMA_MODELS_DECODE != 1 || \
     LIBAI_HAVE_MODEL_LIST != 1 || LIBAI_HAVE_MODEL_LIST_MEASURE != 1 || \
     LIBAI_HAVE_MODEL_LIST_COPY_ID != 1 || LIBAI_HAVE_MODEL_LIST_SEARCH != 1 || \
     LIBAI_HAVE_MODEL_LIST_FILTER_ROWS != 1 || LIBAI_HAVE_MODEL_LIST_FILTER_INDEX != 1 || \
@@ -169,6 +169,12 @@ int main(void)
         !strstr(json,"\"stop\":[\"END\"]}") ||
         libai_llama_request_stop(name,&message,1,0,lfmt.generation,sample,lfmt.format,stop,json,sizeof json,&len) ||
         !strstr(json,"\"stop\":[\"END\"],\"response_format\""))
+        return 5;
+    libai_completion_details detail={{42,7,3},30,1};
+    size_t uncached=99;
+    if (libai_completion_uncached_input(&detail,&uncached) || uncached!=12 ||
+        libai_ollama_execute_detailed(&ostop,NULL,&detail,NULL,NULL)!=IDE_PROVIDER_INVALID || detail.cached_input_known || detail.usage.known ||
+        libai_llama_execute_detailed(&lstop,NULL,&detail,NULL,NULL)!=IDE_PROVIDER_INVALID || detail.cached_input_known || detail.usage.known)
         return 5;
     /* Restore the ordinary compatible request for the legacy sizing check. */
     if (libai_llama_request_options(name,&message,1,0,llama.generation,json,sizeof json,&len)) return 5;

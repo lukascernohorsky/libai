@@ -24,4 +24,8 @@ int ide_llama_decode(const char *,size_t,int streaming,ide_json_token *,size_t,
  * Null/missing/empty metadata leaves the flag zero; invalid types fail. */
 int libai_llama_decode_frame(const char *,size_t,int,ide_json_token *,size_t,
     char *,size_t,ide_llama_reply *,int *ignored_metadata);
+/* Optional per-frame cache accounting. Detailed output is cleared on
+ * errors, refusal and truncation. Caller still validates stream completion. */
+int libai_llama_decode_detailed_frame(const char *,size_t,int,ide_json_token *,size_t,
+    char *,size_t,ide_llama_reply *,int *,libai_completion_details *);
 #endif

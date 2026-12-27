@@ -1052,3 +1052,54 @@ poskytovatele (`IDE_PROVIDER_REMOTE`); jeho obsah ani související text
 při chybě nutné zahodit; režim JSON objektu čeká na úspěšné dokončení
 celé odpovědi. Měření tokenů se při neúspěchu nepovažuje za platné.
 Původní API, ABI i odesílané požadavky zůstávají beze změny.
+
+### Cached input token measurements
+
+When `LIBAI_HAVE_COMPLETION_CACHE_DETAILS` is available, a caller can request
+optional provider-reported cached prompt tokens alongside ordinary measured
+token totals without changing the existing request/output structures:
+
+    libai_completion_details details;
+    ide_provider_result result = libai_llama_execute_detailed(
+        &cfg, &request, &details, sink, sink_context);
+    size_t uncached;
+    if (result == IDE_PROVIDER_OK &&
+        libai_completion_uncached_input(&details, &uncached) == 0) {
+        /* Both total and cached input were measured; uncached is exact. */
+    }
+
+The matching `libai_ollama_execute_detailed()` accepts the equivalent
+native stop config. The synchronous per-call outputs require no shared
+configuration output pointer. These functions support chat and stream
+operations only and reset the details before dispatch; successful
+completion publishes them after the sink accepts DONE. An existing
+`request.usage` pointer remains optional and receives its ordinary totals.
+The details include those same totals even without that pointer.
+
+Native Ollama supplies `prompt_eval_cached_count` alongside its total
+`prompt_eval_count` in the terminal message (see [Ollama Metrics](
+https://github.com/ollama/ollama/blob/main/api/types.go)).
+The compatible llama.cpp adapter reads
+`usage.prompt_tokens_details.cached_tokens` (see [llama.cpp usage](
+https://github.com/ggml-org/llama.cpp/blob/master/tools/server/server-task.cpp)).
+Detailed compatible streaming requests explicit usage, including when
+the legacy usage pointer is absent. A measured cache-only usage chunk
+is accepted; omitted or null fields do not erase earlier observations.
+The total input count always includes cached tokens. No duration or
+performance estimate is inferred. Missing/null is unknown; explicit
+zero is known. Cache counts outside the total, malformed supplied
+counts and contradictory final observations yield a protocol failure;
+no successful details or DONE is published. Like ordinary streaming,
+earlier visible text may be provisional; discard it after failure.
+Structured mode remains atomic. The detailed frame decoders expose
+per-frame observations, not a guarantee of successful completion.
+The legacy entry points retain their previous wire and output behavior.
+
+**Česky:** Nové volitelné rozhraní zapíše vedle celkového počtu vstupních
+a výstupních tokenů také počet vstupních tokenů převzatých z cache,
+pokud jej poskytovatel skutečně změří. Nula znamená známou nulu,
+chybějící hodnota znamená neznámou hodnotu. Celkový počet vstupních
+tokenů se nemění a zahrnuje i cache. Počet nezískaný z cache lze přesně
+vypočítat jen při znalosti obou konzistentních hodnot. Při chybě se
+výsledné měření nezveřejní. Nové rozhraní nemění původní API ani
+výchozí chování, nepředpovídá rychlost a nepřidává další síťové požadavky.

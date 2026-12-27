@@ -7,10 +7,11 @@
 
 /* Bound quadratic duplicate checking independently of caller capacity. */
 #define MAX_REPLY_TOKENS 1024u
-int libai_ollama_decode_frame(const char *p, size_t n, ide_json_token *t,
+int libai_ollama_decode_detailed_frame(const char *p, size_t n, ide_json_token *t,
     size_t cap, char *content, size_t cc, char *error, size_t ec,
-    ide_ollama_reply *out,int *ignored_metadata)
+    ide_ollama_reply *out,int *ignored_metadata,libai_completion_details *details)
 {
+    if (details) *details=(libai_completion_details){0};
     if (ignored_metadata) *ignored_metadata=0;
     size_t count;
     int nonempty_metadata=0;
@@ -27,7 +28,9 @@ int libai_ollama_decode_frame(const char *p, size_t n, ide_json_token *t,
             for (size_t b = t[a+1].next; b < t[i].next; b = t[b+1].next)
                 if (equal(read_token(p,t[a]),read_token(p,t[b]))) return -1;
     }
-    if (libai_usage_ollama(p,t,count,&v.usage)) return -1;
+    libai_completion_details d={0};
+    if (libai_usage_ollama(p,t,count,&v.usage) ||
+        (details && libai_completion_ollama_cache(p,t,count,v.usage,&d))) return -1;
     int has_reason = 0;
     for (size_t i = 1; i < count; i = t[i+1].next) {
         ide_json_token x = t[i+1];
@@ -66,8 +69,14 @@ int libai_ollama_decode_frame(const char *p, size_t n, ide_json_token *t,
     if (v.has_error ? (v.has_content || v.has_done || has_reason || nonempty_metadata) : !v.has_done) return -1;
     if (has_reason && !v.done) return -1;
     *out = v;
+    if (details && !v.has_error && !v.truncated) *details=d;
     if (ignored_metadata) *ignored_metadata=nonempty_metadata;
     return 0;
+}
+int libai_ollama_decode_frame(const char *p,size_t n,ide_json_token *t,size_t cap,
+    char *content,size_t cc,char *error,size_t ec,ide_ollama_reply *out,int *ignored_metadata)
+{
+    return libai_ollama_decode_detailed_frame(p,n,t,cap,content,cc,error,ec,out,ignored_metadata,NULL);
 }
 int ide_ollama_decode(const char *p,size_t n,ide_json_token *t,size_t cap,
     char *content,size_t cc,char *error,size_t ec,ide_ollama_reply *out)

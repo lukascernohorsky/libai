@@ -74,4 +74,59 @@ static inline int libai_usage_compatible(const char *s,const ide_json_token *t,s
     *out=u;
     return 0;
 }
+/* Cache fields are optional provider measurements, not inferred from other
+ * counters. Caller passed a validated token array and its ordinary usage. */
+static inline int libai_completion_cache_consistent(const libai_completion_details *d)
+{
+    return !d->cached_input_known || !(d->usage.known & LIBAI_USAGE_INPUT) ||
+        d->cached_input<=d->usage.input;
+}
+static inline int libai_completion_ollama_cache(const char *s,const ide_json_token *t,size_t count,
+    libai_token_usage usage,libai_completion_details *out)
+{
+    libai_completion_details d={.usage=usage};
+    *out=(libai_completion_details){0};
+    int seen=0;
+    for(size_t i=1;i<count;i=t[i+1].next) {
+        if(!key(s,t[i],"prompt_eval_cached_count")) continue;
+        if(seen++) return -1;
+        if(t[i+1].kind==IDE_JSON_NULL) continue;
+        if(libai_usage_number(s,t[i+1],&d.cached_input)) return -1;
+        d.cached_input_known=1;
+    }
+    if(!libai_completion_cache_consistent(&d)) return -1;
+    *out=d;
+    return 0;
+}
+static inline int libai_completion_compatible_cache(const char *s,const ide_json_token *t,size_t count,
+    libai_token_usage usage,libai_completion_details *out)
+{
+    libai_completion_details d={.usage=usage};
+    *out=(libai_completion_details){0};
+    int seen_usage=0,seen_details=0,seen_cache=0;
+    for(size_t i=1;i<count;i=t[i+1].next) {
+        if(!key(s,t[i],"usage")) continue;
+        if(seen_usage++) return -1;
+        size_t u=i+1;
+        if(t[u].kind==IDE_JSON_NULL) continue;
+        if(t[u].kind!=IDE_JSON_OBJECT) return -1;
+        for(size_t j=u+1;j<t[u].next;j=t[j+1].next) {
+            if(!key(s,t[j],"prompt_tokens_details")) continue;
+            if(seen_details++) return -1;
+            size_t detail=j+1;
+            if(t[detail].kind==IDE_JSON_NULL) continue;
+            if(t[detail].kind!=IDE_JSON_OBJECT) return -1;
+            for(size_t k=detail+1;k<t[detail].next;k=t[k+1].next) {
+                if(!key(s,t[k],"cached_tokens")) continue;
+                if(seen_cache++) return -1;
+                if(t[k+1].kind==IDE_JSON_NULL) continue;
+                if(libai_usage_number(s,t[k+1],&d.cached_input)) return -1;
+                d.cached_input_known=1;
+            }
+        }
+    }
+    if(!libai_completion_cache_consistent(&d)) return -1;
+    *out=d;
+    return 0;
+}
 #endif

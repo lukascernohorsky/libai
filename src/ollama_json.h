@@ -17,4 +17,8 @@ int ide_ollama_decode(const char *, size_t, ide_json_token *, size_t,
  * Null/missing/empty metadata leaves the flag zero; invalid types fail. */
 int libai_ollama_decode_frame(const char *,size_t,ide_json_token *,size_t,
     char *,size_t,char *,size_t,ide_ollama_reply *,int *ignored_metadata);
+/* Optional per-frame cache accounting. Detailed output is cleared on
+ * errors and truncation; Ollama completion accounting uses the done frame. */
+int libai_ollama_decode_detailed_frame(const char *,size_t,ide_json_token *,size_t,
+    char *,size_t,char *,size_t,ide_ollama_reply *,int *,libai_completion_details *);
 #endif
