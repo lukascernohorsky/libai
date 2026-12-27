@@ -33,13 +33,15 @@ static inline int libai_context_session_invalidate_usage(libai_context_session *
     s->usage=(libai_token_usage){0,0,0};
     return 0;
 }
-/* A changed or no-longer-known runtime invalidates old usage. Repeated
- * observation of the same active window preserves the input measurement. */
+/* A changed or explicitly unknown runtime invalidates old usage, even
+ * when the previous window was already unknown. Repeated observation of
+ * the same positive active window preserves the input measurement. */
 static inline int libai_context_session_observe_runtime(libai_context_session *s,
     size_t reported_runtime_limit)
 {
     if (!s) return -1;
-    if (s->metadata.reported_runtime_limit!=reported_runtime_limit) {
+    if (!reported_runtime_limit ||
+        s->metadata.reported_runtime_limit!=reported_runtime_limit) {
         s->metadata.reported_runtime_limit=reported_runtime_limit;
         libai_context_session_invalidate_usage(s);
     }

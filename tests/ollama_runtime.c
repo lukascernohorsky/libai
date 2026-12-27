@@ -29,6 +29,19 @@ static int offline(void)
     CHECK(!libai_context_session_observe_runtime(&s,r.runtime_limit));
     CHECK(!libai_context_session_report(&s,4096,&report) &&
         !report.utilization_known && report.runtime_status==LIBAI_RUNTIME_REQUESTED);
+    /* The window was already unknown, and a completion reported new usage
+     * without a runtime measurement. An explicit successful query saying
+     * unloaded or loaded-but-unreported must invalidate that usage. */
+    const char *unavailable[]={"{\"models\":[]}","{\"models\":[{\"name\":\"mistral3:latest\"}]}"};
+    for (size_t i=0;i<sizeof unavailable/sizeof *unavailable;++i) {
+        CHECK(!libai_context_session_observe_completion(&s,0,
+            (libai_token_usage){8192,11,LIBAI_USAGE_INPUT|LIBAI_USAGE_OUTPUT}));
+        CHECK(!s.metadata.reported_runtime_limit && s.usage.known==3u);
+        CHECK(decode(unavailable[i],selected,&r)==IDE_PROVIDER_OK &&
+            r.loaded==(int)i && !r.runtime_limit);
+        CHECK(!libai_context_session_observe_runtime(&s,r.runtime_limit) &&
+            !s.usage.known && !s.usage.input && !s.usage.output);
+    }
     CHECK(decode("{\"models\":[{\"model\":\"mistral3:latest\",\"context_length\":16384}]}",
         selected,&r)==IDE_PROVIDER_OK && r.loaded && r.runtime_limit==16384);
     CHECK(decode("{\"models\":[{\"name\":\"mistral3:latest\"}]}",

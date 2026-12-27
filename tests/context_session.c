@@ -81,6 +81,22 @@ int main(void)
     CHECK(!libai_context_session_report(&s,0,&r));
     CHECK(r.runtime_status==LIBAI_RUNTIME_MATCHED && r.utilization_known &&
         !r.used_percent && r.input_remaining==4096);
+    /* A completion without runtime metadata can still contain measured
+     * usage. A later explicit unavailable observation is different from
+     * a completion that simply omits its runtime value. */
+    s=libai_context_session_begin(393216,32768);
+    CHECK(!libai_context_session_observe_completion(&s,0,
+        (libai_token_usage){14336,512,LIBAI_USAGE_INPUT|LIBAI_USAGE_OUTPUT}));
+    CHECK(!s.metadata.reported_runtime_limit && s.usage.known==3u);
+    CHECK(!libai_context_session_observe_runtime(&s,0));
+    CHECK(!s.metadata.reported_runtime_limit && !s.usage.known &&
+        !s.usage.input && !s.usage.output);
+    CHECK(s.metadata.model_limit==393216 && s.metadata.requested_runtime_limit==32768);
+    /* Future completions without metadata still retain their new usage. */
+    CHECK(!libai_context_session_observe_completion(&s,0,
+        (libai_token_usage){2,1,LIBAI_USAGE_INPUT|LIBAI_USAGE_OUTPUT}));
+    CHECK(s.usage.input==2 && s.usage.output==1 && s.usage.known==3u);
+    CHECK(!libai_context_session_observe_runtime(&s,0) && !s.usage.known);
     CHECK(libai_context_session_invalidate_usage(NULL)==-1);
     CHECK(libai_context_session_observe_completion(NULL,0,(libai_token_usage){0})==-1);
     CHECK(libai_context_session_request_runtime(NULL,1)==-1);

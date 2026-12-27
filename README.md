@@ -427,15 +427,18 @@ refresh timing and model identity.
 For example, after a successful query apply
 `libai_context_session_observe_runtime(&session, observed.runtime_limit)`
 for the selected conversation; this clears stale utilization if the
-reported active window changes or becomes unknown. Do not update the
-session on a failed query. No model is loaded, configuration is changed,
+reported active window changes or is explicitly unknown, even when the previous
+window was already unknown and a completion had since supplied token counts.
+Do not update the session on a failed query. No model is loaded, configuration is changed,
 or request made by the decoder; the query performs only the explicit GET.
 
 **Česky:** Nové rozhraní umožňuje načíst skutečně hlášenou velikost
 kontextu z Ollama `/api/ps`. Je-li aktivní model načten s 32 768 tokeny,
 nepoužije se místo této hodnoty jeho teoretické maximum 393 216 ani
 požadovaná konfigurace. Výběr je přesný; chybějící model nebo údaj
-znamená neznámou kapacitu. Při chybě se původní pozorování nezmění.
+znamená neznámou kapacitu; po úspěšném takovém dotazu se zruší i dříve
+naměřené využití, přestože byla kapacita neznámá již před dotazem.
+Při chybě se původní pozorování nezmění.
 Dotaz je výslovný, bez automatického načítání modelů nebo komunikace.
 
 
@@ -489,7 +492,9 @@ A consumer can maintain these observations across requests using
 `libai_context_session_observe_usage()`. The session report and append-plan
 helpers use the same stored metadata and measurement. Requesting a different
 runtime size does not change the last observed one; when the reported runtime
-actually changes, the old measurement is cleared. Begin a new session when
+actually changes or is explicitly reset to unknown, the old measurement is cleared.
+Repeated positive observations of the same active window preserve usage; a
+completion without a runtime measurement is not an explicit reset. Begin a new session when
 switching models or conversations to avoid displaying stale usage.
 This is caller-owned state, checked without contacting a server.
 
