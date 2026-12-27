@@ -213,29 +213,58 @@ static inline int libai_model_list_find(const libai_model_list *list,
 }
 
 #define LIBAI_HAVE_MODEL_LIST_SEARCH 1
+#define LIBAI_HAVE_MODEL_LIST_QUERY 1
+#define LIBAI_MODEL_QUERY_ASCII_ICASE 1u
+#define LIBAI_MODEL_QUERY_PREFIX 2u
+
+/* Fold only ASCII bytes, regardless of locale. UTF-8 bytes outside ASCII
+ * are preserved. Model IDs and exact selection are never changed. */
+static inline unsigned char libai_model_list_query_fold(unsigned char c)
+{
+    return c>=0x41u && c<=0x5au?(unsigned char)(c+0x20u):c;
+}
+
 /* Scan advertised IDs from start inclusive, retaining response order and
- * duplicates. Query is a case-sensitive byte substring (not locale-dependent);
- * an empty query matches all IDs. Return 1 with matching index, 0 when
- * exhausted, -1 for invalid input. No list mutation or provider call. */
-static inline int libai_model_list_search(const libai_model_list *list,
-    ide_provider_text query,size_t start,size_t *match)
+ * duplicates. Default is an exact byte substring; ASCII_ICASE optionally
+ * folds ASCII letters, PREFIX restricts matching to the first byte.
+ * Flags may be combined. Empty query matches all IDs. Return 1 with
+ * matching index, 0 exhausted, -1 invalid. No mutation/provider call. */
+static inline int libai_model_list_query_search(const libai_model_list *list,
+    ide_provider_text query,size_t start,unsigned flags,size_t *match)
 {
     if (!match) return -1;
     *match=SIZE_MAX;
-    if (!list || start>list->count || (!query.data && query.len)) return -1;
+    if (!list || start>list->count || (!query.data && query.len) ||
+        (flags & ~(LIBAI_MODEL_QUERY_ASCII_ICASE|LIBAI_MODEL_QUERY_PREFIX))) return -1;
     for (size_t i=start;i<list->count;++i) {
         ide_provider_text candidate;
         if (libai_model_list_get(list,i,&candidate)) return -1;
         if (!query.len) { *match=i; return 1; }
         if (query.len>candidate.len) continue;
-        for (size_t j=0;j<=candidate.len-query.len;++j) {
-            if (!memcmp(candidate.data+j,query.data,query.len)) {
-                *match=i;
-                return 1;
+        size_t limit=(flags & LIBAI_MODEL_QUERY_PREFIX)?0:candidate.len-query.len;
+        for (size_t j=0;j<=limit;++j) {
+            if (!(flags & LIBAI_MODEL_QUERY_ASCII_ICASE)) {
+                if (!memcmp(candidate.data+j,query.data,query.len)) {
+                    *match=i;
+                    return 1;
+                }
+            } else {
+                size_t k=0;
+                for (;k<query.len;++k)
+                    if (libai_model_list_query_fold((unsigned char)candidate.data[j+k])!=
+                        libai_model_list_query_fold((unsigned char)query.data[k])) break;
+                if (k==query.len) { *match=i; return 1; }
             }
         }
     }
     return 0;
+}
+
+/* Existing case-sensitive substring API and return values unchanged. */
+static inline int libai_model_list_search(const libai_model_list *list,
+    ide_provider_text query,size_t start,size_t *match)
+{
+    return libai_model_list_query_search(list,query,start,0,match);
 }
 
 #define LIBAI_HAVE_MODEL_LIST_FILTER_ROWS 1
@@ -323,32 +352,48 @@ static inline int libai_model_list_filter_indices(const libai_model_list *list,
 }
 
 #define LIBAI_HAVE_MODEL_LIST_FILTER_PAGE 1
-/* Build at most capacity visible rows starting at the filtered offset.
- * Unlike filter_indices, a short buffer is intentional and total still
- * counts every matching row. Each entry is an original advertised index;
- * duplicates and provider order are preserved. Empty or out-of-range
- * pages succeed with written=0. NULL indices is allowed with capacity=0.
- * Return 0 on success, -1 for invalid arguments. Count outputs must be
- * distinct and all buffers disjoint; list/query must stay unchanged. */
-static inline int libai_model_list_filter_page(const libai_model_list *list,
-    ide_provider_text query,size_t offset,size_t *indices,size_t capacity,
+/* Build at most capacity visible rows starting at the filtered offset,
+ * with the same opt-in query modes as query_search. Total counts every
+ * matching row, entries are original indices, duplicates/order retained.
+ * Empty/out-of-range pages succeed with written=0; NULL indices is
+ * allowed with capacity=0. Return 0 on success, -1 invalid. Count outputs
+ * must be distinct and buffers disjoint; list/query must stay unchanged. */
+static inline int libai_model_list_query_page(const libai_model_list *list,
+    ide_provider_text query,unsigned flags,size_t offset,size_t *indices,size_t capacity,
     size_t *written,size_t *total)
 {
     if (!written || !total || written==total) return -1;
     *written=0;
     *total=0;
-    if ((!indices && capacity) || libai_model_list_filter_count(list,query,total)) return -1;
+    if (!indices && capacity) return -1;
+    size_t start=0,match,count=0;
+    int result;
+    while ((result=libai_model_list_query_search(list,query,start,flags,&match))==1) {
+        ++count;
+        start=match+1;
+    }
+    if (result<0) return -1;
+    *total=count;
     if (!capacity || offset>=*total) return 0;
     size_t wanted=*total-offset;
     if (wanted>capacity) wanted=capacity;
-    size_t start=0,match,n=0;
-    while (libai_model_list_search(list,query,start,&match)==1) {
+    start=0;
+    size_t n=0;
+    while (libai_model_list_query_search(list,query,start,flags,&match)==1) {
         start=match+1;
         if (offset) { --offset; continue; }
         indices[n++]=match;
         if (n==wanted) { *written=n; return 0; }
     }
     return -1;
+}
+
+/* Existing default page semantics are unchanged. */
+static inline int libai_model_list_filter_page(const libai_model_list *list,
+    ide_provider_text query,size_t offset,size_t *indices,size_t capacity,
+    size_t *written,size_t *total)
+{
+    return libai_model_list_query_page(list,query,0,offset,indices,capacity,written,total);
 }
 
 #define LIBAI_HAVE_MODEL_LIST_SORTED_INDICES 1

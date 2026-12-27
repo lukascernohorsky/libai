@@ -590,6 +590,18 @@ page or zero capacity succeeds with zero rows. The order and duplicates
 remain unchanged; a page map can be passed to the existing mapped-row
 helpers. Rebuild after the query or model list changes.
 
+An interface can opt into alternative query modes with
+`libai_model_list_query_search()` and `libai_model_list_query_page()`
+(feature macro `LIBAI_HAVE_MODEL_LIST_QUERY`). Pass flags 0 for the
+existing exact substring behavior, `LIBAI_MODEL_QUERY_ASCII_ICASE` to
+fold ASCII A–Z only, and/or `LIBAI_MODEL_QUERY_PREFIX` to match at the
+start of the advertised ID. For example, ASCII-folded prefix `LOC`
+matches `local:latest` but not `vendor/local:latest`. Unknown flags
+are rejected. UTF-8 bytes outside ASCII remain exact: this is not
+locale-aware Unicode case folding. Query modes never rewrite model IDs,
+alter exact selection or request provider data. Their bounded pages
+preserve original indices, duplicate rows and provider order.
+
 For a small picker with optional alphabetical presentation,
 `libai_model_list_sorted_indices()` builds the same map ordered by exact
 ID bytes, shorter prefixes first and duplicates in original order.

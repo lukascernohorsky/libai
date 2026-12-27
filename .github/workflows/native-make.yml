@@ -2,11 +2,14 @@ name: Native make
 on:
   push:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
   native:
+    # Draft branches and draft PRs do not reserve runner slots.
+    if: (github.event_name != 'pull_request' || !github.event.pull_request.draft) && (github.event_name != 'push' || !startsWith(github.ref, 'refs/heads/draft/'))
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false

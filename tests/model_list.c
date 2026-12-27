@@ -28,8 +28,74 @@ static int verify_pages(const libai_model_list *list,ide_provider_text query)
     return 0;
 }
 
+static int verify_query_case(const libai_model_list *list,ide_provider_text query,
+    unsigned flags,const size_t *expected,size_t count)
+{
+    size_t match=SIZE_MAX,start=0;
+    for (size_t i=0;i<count;++i) {
+        CHECK(libai_model_list_query_search(list,query,start,flags,&match)==1);
+        CHECK(match==expected[i]);
+        start=match+1;
+    }
+    CHECK(libai_model_list_query_search(list,query,start,flags,&match)==0 && match==SIZE_MAX);
+    for (size_t offset=0;offset<=count+1;++offset) {
+        for (size_t cap=0;cap<=6;++cap) {
+            size_t page[7]={SIZE_MAX,SIZE_MAX,SIZE_MAX,SIZE_MAX,SIZE_MAX,SIZE_MAX,SIZE_MAX};
+            size_t written=999,total=999;
+            size_t want=offset<count?count-offset:0;
+            if (want>cap) want=cap;
+            CHECK(!libai_model_list_query_page(list,query,flags,offset,cap?page:NULL,cap,&written,&total));
+            CHECK(written==want && total==count);
+            for (size_t k=0;k<written;++k) CHECK(page[k]==expected[offset+k]);
+            for (size_t k=written;k<7;++k) CHECK(page[k]==SIZE_MAX);
+        }
+    }
+    size_t written=999,total=999,one=SIZE_MAX;
+    CHECK(!libai_model_list_query_page(list,query,flags,SIZE_MAX,&one,1,&written,&total) &&
+        !written && total==count && one==SIZE_MAX);
+    return 0;
+}
+
+static int verify_query_modes(void)
+{
+    char text[128];
+    libai_model_list_entry entries[6];
+    libai_model_list list=libai_model_list_begin(text,sizeof text,entries,6);
+    const char *names[]={"Alpha:latest","zALPHA","alpha:Latest","alpha:Latest",
+        "\xc4\x8c/ALPHA","\xc4\x8d/alpha"};
+    for (size_t i=0;i<6;++i)
+        CHECK(!libai_model_list_sink(IDE_PROVIDER_MODEL,(ide_provider_text){names[i],strlen(names[i])},&list));
+    const size_t exact[]={2,3,5},prefix[]={2,3},fold[]={0,1,2,3,4,5},both[]={0,2,3};
+    const size_t upper_utf8[]={4},lower_utf8[]={5},everything[]={0,1,2,3,4,5};
+    unsigned ic=LIBAI_MODEL_QUERY_ASCII_ICASE,pr=LIBAI_MODEL_QUERY_PREFIX;
+    ide_provider_text q={"alpha",5};
+    CHECK(!verify_query_case(&list,q,0,exact,3));
+    CHECK(!verify_query_case(&list,q,pr,prefix,2));
+    CHECK(!verify_query_case(&list,q,ic,fold,6));
+    CHECK(!verify_query_case(&list,q,ic|pr,both,3));
+    CHECK(!verify_query_case(&list,(ide_provider_text){"\xc4\x8c/alpha",8},ic,upper_utf8,1));
+    CHECK(!verify_query_case(&list,(ide_provider_text){"\xc4\x8d/ALPHA",8},ic,lower_utf8,1));
+    CHECK(!verify_query_case(&list,(ide_provider_text){"latest",6},ic|pr,NULL,0));
+    CHECK(!verify_query_case(&list,(ide_provider_text){0},ic|pr,everything,6));
+    size_t match=0,total=999,written=999,one=SIZE_MAX;
+    CHECK(libai_model_list_query_search(&list,q,2,ic|pr,&match)==1 && match==2);
+    CHECK(libai_model_list_query_search(&list,q,7,ic,&match)==-1 && match==SIZE_MAX);
+    CHECK(libai_model_list_query_search(&list,q,0,4u,&match)==-1 && match==SIZE_MAX);
+    CHECK(libai_model_list_query_search(&list,(ide_provider_text){NULL,1},0,ic,&match)==-1 && match==SIZE_MAX);
+    CHECK(libai_model_list_query_page(&list,q,4u,0,&one,1,&written,&total)==-1 &&
+        !written && !total && one==SIZE_MAX);
+    CHECK(libai_model_list_search(&list,q,0,&match)==1 && match==2);
+    CHECK(libai_model_list_find(&list,(ide_provider_text){"ALPHA:latest",12},&match)==0);
+    CHECK(libai_model_list_find(&list,(ide_provider_text){"Alpha:latest",12},&match)==1 && match==0);
+    ide_provider_text view;
+    for (size_t i=0;i<6;++i)
+        CHECK(!libai_model_list_get(&list,i,&view) && view.len==strlen(names[i]) && !memcmp(view.data,names[i],view.len));
+    return 0;
+}
+
 int main(void)
 {
+    CHECK(!verify_query_modes());
     char storage[128];
     libai_model_list_entry entries[4];
     libai_model_list list=libai_model_list_begin(storage,sizeof storage,entries,4);
