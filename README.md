@@ -701,3 +701,22 @@ checks that its custom install remains isolated, builds a compile-only
 CMake cross-configuration model, rejects an explicit request to run native
 tests in that model, and verifies that the parent can opt into both the
 libai test targets and the libai package install.
+
+For a paginated picker that needs a consistent refresh, use
+`libai_model_list_refresh_view()` (`LIBAI_HAVE_MODEL_LIST_REFRESH_VIEW`).
+It decodes an already received response once into independent spare storage
+and publishes the list, page indices, total visible rows and restored exact
+selection together. The returned `libai_model_list_view.changed` refers only
+to the ordered list bytes; changing a query can change the page without
+changing that flag. Global `selected_row` can lie outside the current page;
+a zero-capacity page still returns that selection. The underlying provider
+order and duplicate IDs are preserved. A hidden or absent prior ID remains
+unselected unless the first visible fallback is explicitly enabled.
+
+If the response fails, the previously displayed list, indices and view stay
+unchanged and spare is reset. Invalid arguments are rejected before invoking
+the decoder. The previous ID and query may refer to current list bytes but
+must not refer to spare storage. All output storage must be disjoint;
+the caller must retain independent prior ID bytes if it needs the ID beyond
+a changed refresh. No provider request, allocation or whole row map is
+performed by this helper.

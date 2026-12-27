@@ -112,20 +112,26 @@ static inline int libai_model_list_storage_valid(const libai_model_list *list)
     }
     return offset==list->text_used;
 }
+static inline int libai_model_list_refresh_valid(
+    const libai_model_list *current,const libai_model_list *spare,
+    libai_model_list_decoder decode,const char *response,int retain_same)
+{
+    return current && spare && current!=spare && decode && response &&
+        (current->text || !current->text_capacity) &&
+        (current->entries || !current->entry_capacity) &&
+        (spare->text || !spare->text_capacity) &&
+        (spare->entries || !spare->entry_capacity) &&
+        (!current->text || current->text!=spare->text) &&
+        (!current->entries || current->entries!=spare->entries) &&
+        (!retain_same || libai_model_list_storage_valid(current));
+}
 static inline ide_provider_result libai_model_list_refresh_impl(
     libai_model_list *current,libai_model_list *spare,
     libai_model_list_decoder decode,const char *response,size_t length,
     int retain_same,int *changed)
 {
     if (changed) *changed=0;
-    if (!current || !spare || current==spare || !decode || !response ||
-        (!current->text && current->text_capacity) ||
-        (!current->entries && current->entry_capacity) ||
-        (!spare->text && spare->text_capacity) ||
-        (!spare->entries && spare->entry_capacity) ||
-        (current->text && current->text==spare->text) ||
-        (current->entries && current->entries==spare->entries) ||
-        (retain_same && !libai_model_list_storage_valid(current)))
+    if (!libai_model_list_refresh_valid(current,spare,decode,response,retain_same))
         return IDE_PROVIDER_INVALID;
     libai_model_list_reset(spare);
     ide_provider_result result=decode(response,length,libai_model_list_sink,spare);
@@ -624,5 +630,62 @@ static inline int libai_model_list_unique_map(const libai_model_list *list,
     }
     *count=unique;
     return 0;
+}
+#define LIBAI_HAVE_MODEL_LIST_REFRESH_VIEW 1
+
+typedef struct {
+    int changed;                    /* ordered list bytes changed, not query */
+    size_t written,total;           /* page size and global visible rows */
+    libai_model_selection selection;
+    size_t selected_row;            /* global, SIZE_MAX if none */
+} libai_model_list_view;
+
+/* Decode once and atomically publish a refreshed list, bounded filtered page,
+ * and exact global selection. On equal ordered IDs retain current storage.
+ * Invalid arguments leave current, spare, indices and view unchanged. On a
+ * decoder failure current, indices and view are unchanged; spare is empty.
+ * No provider request, allocation or full row map. Inputs may reference
+ * current list bytes but must not reference spare storage; output objects
+ * and storage must be disjoint, and the inputs must remain stable throughout.
+ * A zero-capacity page (NULL indices) still returns the global selection.
+ * After a changed refresh only the returned view points to the new current.
+ */
+static inline ide_provider_result libai_model_list_refresh_view(
+    libai_model_list *current,libai_model_list *spare,
+    libai_model_list_decoder decode,const char *response,size_t length,
+    ide_provider_text query,unsigned flags,size_t offset,size_t *indices,
+    size_t capacity,ide_provider_text previous,int select_first,
+    libai_model_list_view *view)
+{
+    if (!view || (!indices && capacity) || (!query.data && query.len) ||
+        (!previous.data && previous.len) ||
+        (flags & ~(LIBAI_MODEL_QUERY_ASCII_ICASE|LIBAI_MODEL_QUERY_PREFIX)) ||
+        !libai_model_list_refresh_valid(current,spare,decode,response,1))
+        return IDE_PROVIDER_INVALID;
+
+    /* Only the metadata is copied. The decoder populates independent spare
+     * storage, never the currently displayed IDs. No public metadata or
+     * selection is changed until all derived information is available. */
+    libai_model_list next=*current,scratch=*spare;
+    libai_model_list_view prepared={0};
+    ide_provider_result result=libai_model_list_refresh_if_changed(&next,
+        &scratch,decode,response,length,&prepared.changed);
+    if (result!=IDE_PROVIDER_OK) {
+        libai_model_list_reset(spare);
+        return result;
+    }
+    if (libai_model_list_query_select(&next,query,flags,previous,select_first,
+        &prepared.selection,&prepared.selected_row) ||
+        libai_model_list_query_page(&next,query,flags,offset,indices,capacity,
+            &prepared.written,&prepared.total)) {
+        libai_model_list_reset(spare);
+        return IDE_PROVIDER_INVALID;
+    }
+    /* query_page validates the immutable list before writing any indices.
+     * All operations which may fail are finished. */
+    *current=next;
+    *spare=scratch;
+    *view=prepared;
+    return IDE_PROVIDER_OK;
 }
 #endif

@@ -41,6 +41,10 @@ test native-model-list-refresh {Replace a displayed model list only after a comp
     exec [native_test_binary model_list_refresh]
     set ok 1
 } -result 1
+test native-model-list-refresh-view {Publish a completed filtered page and selection atomically} -body {
+    exec [native_test_binary model_list_refresh_view]
+    set ok 1
+} -result 1
 test native-token-usage-summary {Aggregate successful completion counts without treating missing measurements as zeros} -body {
     exec [native_test_binary token_usage_summary]
     set ok 1
@@ -51,6 +55,10 @@ test native-context-calibration {Use comparable measured input samples to calibr
 } -result 1
 test native-context-prompt-size {Count text bytes and messages by role without counting JSON encoding} -body {
     exec [native_test_binary context_prompt_size]
+    set ok 1
+} -result 1
+test native-model-list-refresh-view {Publish a completed filtered page and selection atomically} -body {
+    exec [native_test_binary model_list_refresh_view]
     set ok 1
 } -result 1
 test native-token-usage-summary-merge {Combine separate completion periods preserving independent measurement coverage} -body {
