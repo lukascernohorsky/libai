@@ -105,6 +105,10 @@ int main(void)
     if (libai_llama_request_options(name,&message,1,0,llama.generation,json,sizeof json,&len) ||
         len!=strlen(json) || !strstr(json,"\"max_tokens\":4096"))
         return 5;
+    if (!LIBAI_HAVE_CHAT_REQUEST_MEASURE ||
+        libai_llama_request_options(name,&message,1,0,llama.generation,NULL,0,&tokens) || tokens!=len ||
+        libai_ollama_request_options(name,&message,1,1,ollama.generation,NULL,0,&tokens) || !tokens)
+        return 5;
     const char models[]="{\"data\":[{\"id\":\"local\"}]}";
     size_t count=0;
     if (libai_llama_models_decode(models,sizeof models-1,model_sink,&count) || count!=1)

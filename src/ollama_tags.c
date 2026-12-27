@@ -103,16 +103,14 @@ static ide_provider_result chat_with_options(const ide_ollama_config *cfg,
     if(!(libai_ollama_config_capabilities(cfg) & LIBAI_CAP_CHAT)) return IDE_PROVIDER_INVALID;
     ide_provider_result result=IDE_PROVIDER_MEMORY;
     ide_ollama_message *messages=malloc(request->count*sizeof *messages);
-    char *body=malloc(IDE_JSON_MAX_BYTES+1u);
-    response r={malloc(IDE_JSON_MAX_BYTES),0};
-    ide_json_token *tokens=malloc(1024u*sizeof *tokens);
-    char *content=malloc(IDE_JSON_MAX_BYTES+1u);
-    char *error=malloc(IDE_JSON_MAX_BYTES+1u);
-    size_t len;
+    char *body=NULL,*content=NULL,*error=NULL;
+    response r={NULL,0};
+    ide_json_token *tokens=NULL;
+    size_t len, body_len;
     int streaming=request->operation==IDE_PROVIDER_STREAM;
     long status=0;
     ide_ollama_reply reply;
-    if(!messages || !body || !r.data || !tokens || !content || !error) goto done;
+    if(!messages) goto done;
     for(size_t i=0;i<request->count;++i) {
         const ide_provider_message *m=&request->messages[i];
         switch(m->role) {
@@ -123,11 +121,19 @@ static ide_provider_result chat_with_options(const ide_ollama_config *cfg,
         }
         messages[i].content=(ide_ollama_text){m->content.data,m->content.len};
     }
-    if(libai_ollama_request_options((ide_ollama_text){request->model.data,request->model.len},
-        messages,request->count,streaming,options,body,IDE_JSON_MAX_BYTES+1u,&len)) {
-        result=IDE_PROVIDER_INVALID;
-        goto done;
+    const ide_ollama_text model={request->model.data,request->model.len};
+    if(libai_ollama_request_options(model,messages,request->count,streaming,options,NULL,0,&body_len)) {
+        result=IDE_PROVIDER_INVALID;goto done;
     }
+    body=malloc(body_len+1u);
+    if(!body) goto done;
+    if(libai_ollama_request_options(model,messages,request->count,streaming,options,body,body_len+1u,&len) ||
+        len!=body_len) {result=IDE_PROVIDER_INVALID;goto done;}
+    r.data=malloc(IDE_JSON_MAX_BYTES);
+    tokens=malloc(1024u*sizeof *tokens);
+    content=malloc(IDE_JSON_MAX_BYTES+1u);
+    error=malloc(IDE_JSON_MAX_BYTES+1u);
+    if(!r.data || !tokens || !content || !error) goto done;
     if(streaming) {
         stream_state s={0};
         s.tokens=tokens; s.content=content; s.error=error; s.sink=sink; s.arg=arg; s.cancel=request->cancel;

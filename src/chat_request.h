@@ -8,15 +8,19 @@ typedef struct { ide_chat_role role; ide_chat_text content; } ide_chat_message;
 /* Shared text-only JSON request for Ollama /api/chat and llama-server
  * /v1/chat/completions. Explicit nonempty model, 1..1024 messages.
  * Disjoint caller-owned input/output; length excludes NUL.
+ * With out==NULL and cap==0, validate and report the exact encoded size
+ * without writing or allocating. The usual 1 MiB limit still applies.
  * On failure length is zero and output must be discarded.
  * Maximum JSON size 1 MiB. No tools, credentials or provider defaults. */
+#define LIBAI_HAVE_CHAT_REQUEST_MEASURE 1
 int ide_chat_request(ide_chat_text, const ide_chat_message *, size_t,
     int, char *, size_t, size_t *);
 typedef struct {
     size_t output_tokens; /* max_tokens, zero keeps server default */
 } libai_llama_generation_options;
 /* Explicit optional output limit fitting a positive int. Zero produces
- * the ordinary request unchanged. No runtime context override is assumed. */
+ * the ordinary request unchanged. The same NULL/0 sizing mode includes
+ * max_tokens. No runtime context override is assumed. */
 int libai_llama_request_options(ide_chat_text, const ide_chat_message *, size_t,
     int, libai_llama_generation_options, char *, size_t, size_t *);
 

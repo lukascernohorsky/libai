@@ -30,9 +30,9 @@ int libai_ollama_request_options(ide_ollama_text model,
     else
         n=snprintf(suffix,sizeof suffix,",\"options\":{\"num_predict\":%zu}}",opts.output_tokens);
     *len=0;
-    if (n<0 || (size_t)n>=sizeof suffix || (size_t)n>=cap-start ||
+    if (n<0 || (size_t)n>=sizeof suffix || (out && (size_t)n>=cap-start) ||
         (size_t)n>IDE_JSON_MAX_BYTES-start) return -1;
-    memcpy(out+start,suffix,(size_t)n+1);
+    if(out) memcpy(out+start,suffix,(size_t)n+1);
     *len=start+(size_t)n;
     return 0;
 }

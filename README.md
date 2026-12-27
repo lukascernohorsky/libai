@@ -731,3 +731,21 @@ semantics, exact completion marker and truncation checks still apply. The
 public framing state layout and provider APIs are unchanged. Regressions
 exercise every split and byte-at-a-time delivery plus the actual llama.cpp
 provider through the isolated loopback HTTP fixture.
+
+### Exact JSON request sizing
+
+`LIBAI_HAVE_CHAT_REQUEST_MEASURE` indicates the common and provider-option
+request builders support `out == NULL, cap == 0`. In that mode they perform
+the same UTF-8/role/count and 1 MiB wire-size validation and return the exact
+encoded byte length, excluding the terminating NUL. Escaped control bytes,
+quotes, backslashes, punctuation and option objects are included. Allocate
+`length + 1` before the normal encoding call. Invalid or oversized input
+returns failure and zero length in either mode. This is a byte count, not a
+model token estimate; no provider contact or allocation is involved in sizing.
+
+The Ollama and llama.cpp adapters now measure before allocating the exact
+request body and before allocating response scratch space. The latter adapter
+accounts separately for its automatic streaming `include_usage` suffix,
+returning the existing limit error if that suffix would overflow. Successful
+wire bytes and completion semantics remain unchanged; response size and
+transport behavior are unchanged.

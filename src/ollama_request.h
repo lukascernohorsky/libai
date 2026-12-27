@@ -16,7 +16,8 @@ typedef struct {
     size_t output_tokens;  /* num_predict, zero keeps server default */
 } libai_ollama_generation_options;
 /* Explicit optional positive limits; each must fit a positive int.
- * Zeroed options produce the same bytes as ide_ollama_request. */
+ * Zeroed options produce the same bytes as ide_ollama_request.
+ * NULL/0 sizing mode includes the options object. */
 int libai_ollama_request_options(ide_ollama_text, const ide_ollama_message *,
     size_t, int, libai_ollama_generation_options, char *, size_t, size_t *);
 

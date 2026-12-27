@@ -155,14 +155,12 @@ static ide_provider_result chat_with_options(const ide_llama_config *cfg,
     int streaming=q->operation==IDE_PROVIDER_STREAM;
     ide_provider_result result=IDE_PROVIDER_MEMORY;
     ide_chat_message *messages=malloc(q->count*sizeof *messages);
-    char *body=malloc(IDE_JSON_MAX_BYTES+1u);
-    response r={malloc(IDE_JSON_MAX_BYTES),0};
-    char *event=streaming?malloc(IDE_JSON_MAX_BYTES):NULL;
-    char *content=malloc(IDE_JSON_MAX_BYTES+1u);
-    ide_json_token *tokens=malloc(1024u*sizeof *tokens);
-    size_t len;
+    char *body=NULL,*event=NULL,*content=NULL;
+    response r={NULL,0};
+    ide_json_token *tokens=NULL;
+    size_t len, base_len, body_len;
     long status=0;
-    if(!messages || !body || !r.data || !content || !tokens || (streaming && !event)) goto done;
+    if(!messages) goto done;
     for(size_t i=0;i<q->count;++i) {
         switch(q->messages[i].role) {
         case IDE_PROVIDER_SYSTEM: messages[i].role=IDE_CHAT_SYSTEM;break;
@@ -172,16 +170,33 @@ static ide_provider_result chat_with_options(const ide_llama_config *cfg,
         }
         messages[i].content=(ide_chat_text){q->messages[i].content.data,q->messages[i].content.len};
     }
-    if(libai_llama_request_options((ide_chat_text){q->model.data,q->model.len},messages,q->count,
-        streaming,options,body,IDE_JSON_MAX_BYTES+1u,&len)) {result=IDE_PROVIDER_INVALID;goto done;}
+    const ide_chat_text model={q->model.data,q->model.len};
+    static const char usage_suffix[]=",\"stream_options\":{\"include_usage\":true}}";
+    if(libai_llama_request_options(model,messages,q->count,streaming,options,NULL,0,&base_len)) {
+        result=IDE_PROVIDER_INVALID;goto done;
+    }
+    body_len=base_len;
     if(streaming && q->usage) {
-        static const char suffix[]=",\"stream_options\":{\"include_usage\":true}}";
-        if(!len || body[len-1]!='}' || sizeof suffix-1 > IDE_JSON_MAX_BYTES-(len-1)) {
+        if(sizeof usage_suffix-2 > IDE_JSON_MAX_BYTES-body_len) {
             result=IDE_PROVIDER_LIMIT;goto done;
         }
-        memcpy(body+len-1,suffix,sizeof suffix);
-        len+=sizeof suffix-2;
+        body_len+=sizeof usage_suffix-2;
     }
+    /* Allocate the exact request, not 1 MiB for each ordinary short turn.
+     * Size and serialization share the same validation, including UTF-8. */
+    body=malloc(body_len+1u);
+    if(!body) goto done;
+    if(libai_llama_request_options(model,messages,q->count,streaming,options,body,body_len+1u,&len) ||
+        len!=base_len || !len || body[len-1]!='}') {result=IDE_PROVIDER_INVALID;goto done;}
+    if(streaming && q->usage) {
+        memcpy(body+len-1,usage_suffix,sizeof usage_suffix);
+        len=body_len;
+    }
+    r.data=malloc(IDE_JSON_MAX_BYTES);
+    event=streaming?malloc(IDE_JSON_MAX_BYTES):NULL;
+    content=malloc(IDE_JSON_MAX_BYTES+1u);
+    tokens=malloc(1024u*sizeof *tokens);
+    if(!r.data || !content || !tokens || (streaming && !event)) goto done;
     if(streaming) {
         stream s={0};
         s.tokens=tokens;s.content=content;s.sink=sink;s.arg=arg;s.cancel=q->cancel;

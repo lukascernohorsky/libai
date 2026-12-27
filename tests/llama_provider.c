@@ -3,6 +3,8 @@
 #include "http.h"
 #include <stdio.h>
 #include <string.h>
+#include <stdlib.h>
+#include "json.h"
 #define CHECK(x) do {if(!(x)){fprintf(stderr,"line %d: %s\n",__LINE__,#x);return 1;}}while(0)
 typedef struct {int count,done,reject,models;ide_cancel *cancel;} state;
 static int sink(ide_provider_event e,ide_provider_text t,void *arg)
@@ -76,6 +78,21 @@ int main(int argc,char **argv)
         CHECK(usage.known==(LIBAI_USAGE_INPUT|LIBAI_USAGE_OUTPUT));
         CHECK(usage.input==inputs[i] && usage.output==outputs[i]);
     }
+    /* Base request fits exactly but the requested usage suffix does not.
+     * No HTTP call or completion event is allowed for that request. */
+    const ide_chat_text model={"abc",3};
+    ide_chat_message empty={IDE_CHAT_USER,{NULL,0}};
+    size_t base_size;
+    CHECK(!ide_chat_request(model,&empty,1,1,NULL,0,&base_size));
+    char *near=malloc(IDE_JSON_MAX_BYTES-base_size);
+    CHECK(near!=NULL);
+    memset(near,'x',IDE_JSON_MAX_BYTES-base_size);
+    msg.content=(ide_provider_text){near,IDE_JSON_MAX_BYTES-base_size};
+    s=(state){0};
+    snprintf(url,sizeof url,"%s/llama-ok",argv[1]);
+    CHECK(ide_provider_execute(&p,&q,sink,&s)==IDE_PROVIDER_LIMIT && !s.count && !s.done);
+    CHECK(err.code==IDE_PROVIDER_LIMIT && !err.http_status && !usage.known);
+    free(near); msg.content=(ide_provider_text){"hi",2};
     q.usage=NULL;
     ide_cancel cancel;
     ide_cancel_init(&cancel);

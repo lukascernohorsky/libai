@@ -50,6 +50,7 @@ int main(void)
         for(int stream=0;stream<=1;++stream) {
             CHECK(!libai_ollama_request_options(model,m,3,stream,opts[i],out,sizeof out,&n));
             CHECK(n==strlen(out) && strstr(out,suffixes[i]));
+            CHECK(!libai_ollama_request_options(model,m,3,stream,opts[i],NULL,0,&count) && count==n);
             CHECK(!ide_json_parse(out,n,t,64,&count));
             CHECK(!libai_ollama_request_options(model,m,3,stream,opts[i],out,n+1,&count) && count==n);
             CHECK(libai_ollama_request_options(model,m,3,stream,opts[i],out,n,&count)==-1 && !count);
