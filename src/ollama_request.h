@@ -21,4 +21,10 @@ typedef struct {
 int libai_ollama_request_options(ide_ollama_text, const ide_ollama_message *,
     size_t, int, libai_ollama_generation_options, char *, size_t, size_t *);
 
+/* Opt-in sampling preferences in the same options object as num_ctx and
+ * num_predict. With zero sampling flags the legacy request bytes are
+ * unchanged. NULL/0 sizing includes every explicitly enabled field. */
+int libai_ollama_request_sampling(ide_ollama_text,const ide_ollama_message *,
+    size_t,int,libai_ollama_generation_options,libai_sampling_options,char *,size_t,size_t *);
+
 #endif

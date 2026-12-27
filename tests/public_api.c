@@ -17,7 +17,7 @@
     LIBAI_HAVE_CONTEXT_SESSION_COMPLETION != 1 || LIBAI_HAVE_CONTEXT_CALIBRATION != 1 || \
     LIBAI_HAVE_CONTEXT_PROMPT_SIZE != 1 || LIBAI_HAVE_USAGE_SUMMARY != 1 || \
     LIBAI_HAVE_USAGE_SUMMARY_MERGE != 1 || LIBAI_HAVE_OLLAMA_GENERATION_OPTIONS != 1 || \
-    LIBAI_HAVE_OLLAMA_RUNTIME_CONTEXT != 1 || LIBAI_HAVE_OLLAMA_MODEL_CONTEXT != 1 || LIBAI_HAVE_TEXT_METADATA_FRAMES != 1 || LIBAI_HAVE_LLAMA_GENERATION_OPTIONS != 1 || LIBAI_HAVE_LLAMA_MODELS_DECODE != 1 || \
+    LIBAI_HAVE_OLLAMA_RUNTIME_CONTEXT != 1 || LIBAI_HAVE_OLLAMA_MODEL_CONTEXT != 1 || LIBAI_HAVE_TEXT_METADATA_FRAMES != 1 || LIBAI_HAVE_SAMPLING_OPTIONS != 1 || LIBAI_HAVE_LLAMA_GENERATION_OPTIONS != 1 || LIBAI_HAVE_LLAMA_MODELS_DECODE != 1 || \
     LIBAI_HAVE_MODEL_LIST != 1 || LIBAI_HAVE_MODEL_LIST_MEASURE != 1 || \
     LIBAI_HAVE_MODEL_LIST_COPY_ID != 1 || LIBAI_HAVE_MODEL_LIST_SEARCH != 1 || \
     LIBAI_HAVE_MODEL_LIST_FILTER_ROWS != 1 || LIBAI_HAVE_MODEL_LIST_FILTER_INDEX != 1 || \
@@ -135,6 +135,19 @@ int main(void)
     if (libai_llama_request_options(name,&message,1,0,llama.generation,json,sizeof json,&len) ||
         len!=strlen(json) || !strstr(json,"\"max_tokens\":4096"))
         return 5;
+    libai_sampling_options sample={LIBAI_SAMPLING_TEMPERATURE|LIBAI_SAMPLING_SEED,0,0,0,0};
+    libai_ollama_sampling_config osample={ollama.transport,ollama.generation,sample};
+    libai_llama_sampling_config lsample={llama.transport,llama.generation,sample};
+    ide_provider oa=libai_ollama_provider_sampling(&osample),lb=libai_llama_provider_sampling(&lsample);
+    if (!libai_sampling_options_valid(sample) || oa.context!=&osample || lb.context!=&lsample ||
+        libai_provider_capabilities(&oa)!=all || libai_provider_capabilities(&lb)!=all ||
+        libai_ollama_request_sampling(name,&message,1,1,osample.generation,sample,json,sizeof json,&len) ||
+        !strstr(json,"\"num_predict\":4096,\"temperature\":0.000,\"seed\":0") ||
+        libai_llama_request_sampling(name,&message,1,0,lsample.generation,sample,json,sizeof json,&len) ||
+        !strstr(json,"\"max_tokens\":4096,\"temperature\":0.000,\"seed\":0"))
+        return 5;
+    /* Restore the ordinary compatible request for the legacy sizing check. */
+    if (libai_llama_request_options(name,&message,1,0,llama.generation,json,sizeof json,&len)) return 5;
     if (!LIBAI_HAVE_CHAT_REQUEST_MEASURE ||
         libai_llama_request_options(name,&message,1,0,llama.generation,NULL,0,&tokens) || tokens!=len ||
         libai_ollama_request_options(name,&message,1,1,ollama.generation,NULL,0,&tokens) || !tokens)

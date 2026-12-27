@@ -15,6 +15,16 @@ typedef struct {
 /* Borrowed configuration, including optional generation preferences.
  * The legacy config and constructor remain unchanged. */
 ide_provider libai_ollama_provider_generation(libai_ollama_generation_config *);
+typedef struct {
+    ide_ollama_config transport;
+    libai_ollama_generation_options generation;
+    libai_sampling_options sampling;
+} libai_ollama_sampling_config;
+/* Borrowed explicit sampling preferences. Models remain independent of
+ * generation preferences. No validation request, fallback or defaults
+ * are sent automatically. Invalid enabled preferences reject chat/stream. */
+ide_provider libai_ollama_provider_sampling(libai_ollama_sampling_config *);
+
 
 /* Configured local operations, not a check of server availability or
  * remote model capabilities. Missing or empty endpoints disable an operation. */

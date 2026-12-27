@@ -21,6 +21,15 @@ typedef struct {
 /* Borrowed explicit endpoints with optional generation preferences.
  * The legacy config and constructor remain unchanged. */
 ide_provider libai_llama_provider_generation(libai_llama_generation_config *);
+typedef struct {
+    ide_llama_config transport;
+    libai_llama_generation_options generation;
+    libai_sampling_options sampling;
+} libai_llama_sampling_config;
+/* Same explicit sampling semantics as the Ollama constructor. The
+ * provider does not discover or promise remote model capabilities. */
+ide_provider libai_llama_provider_sampling(libai_llama_sampling_config *);
+
 
 /* Configured local operations, not a check of server availability or
  * remote model capabilities. Missing or empty endpoints disable an operation. */

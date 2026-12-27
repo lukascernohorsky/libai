@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 #include "chat_request.h"
+#include "ollama_request.h"
 #include "json.h"
 #include <string.h>
 #include <limits.h>
@@ -72,22 +73,89 @@ int ide_chat_request(ide_chat_text model,const ide_chat_message *m,size_t count,
     *len=w.n; return 0;
 }
 
+/* Append only fixed trusted field names and decimal numerals. Integer
+ * formatting with an explicit dot produces the same wire bytes in every
+ * LC_NUMERIC locale; no floating-point value is ever serialized. */
+static int field_name(writer *w,const char *name,int *comma)
+{
+    if(*comma && !literal(w,",")) return 0;
+    *comma=1;
+    return literal(w,"\"") && literal(w,name) && literal(w,"\":");
+}
+static int integer_field(writer *w,const char *name,size_t value,int *comma)
+{
+    char number[32];
+    int n=snprintf(number,sizeof number,"%zu",value);
+    return n>0 && (size_t)n<sizeof number && field_name(w,name,comma) &&
+        put(w,number,(size_t)n);
+}
+static int milli_field(writer *w,const char *name,unsigned value,int *comma)
+{
+    char number[16];
+    int n=snprintf(number,sizeof number,"%u.%03u",value/1000u,value%1000u);
+    return n>0 && (size_t)n<sizeof number && field_name(w,name,comma) &&
+        put(w,number,(size_t)n);
+}
+static int sampling_fields(writer *w,libai_sampling_options opts,int *comma)
+{
+    return (!(opts.enabled & LIBAI_SAMPLING_TEMPERATURE) ||
+            milli_field(w,"temperature",opts.temperature_milli,comma)) &&
+        (!(opts.enabled & LIBAI_SAMPLING_TOP_P) ||
+            milli_field(w,"top_p",opts.top_p_milli,comma)) &&
+        (!(opts.enabled & LIBAI_SAMPLING_TOP_K) ||
+            integer_field(w,"top_k",opts.top_k,comma)) &&
+        (!(opts.enabled & LIBAI_SAMPLING_SEED) ||
+            integer_field(w,"seed",opts.seed,comma));
+}
+static int request_options(ide_chat_text model,const ide_chat_message *m,
+    size_t count,int stream,int ollama,size_t context_tokens,size_t output_tokens,
+    libai_sampling_options sampling,char *out,size_t cap,size_t *len)
+{
+    if(!len) return -1;
+    *len=0;
+    if(context_tokens>INT_MAX || output_tokens>INT_MAX ||
+        !libai_sampling_options_valid(sampling)) return -1;
+    size_t base;
+    if(ide_chat_request(model,m,count,stream,out,cap,&base)) return -1;
+    if(!context_tokens && !output_tokens && !sampling.enabled) {
+        *len=base;
+        return 0;
+    }
+    /* Replace the outer closing brace. Both rendering and measuring use
+     * the same writer and the existing 1 MiB encoded request limit. */
+    writer w={out,base-1,out?cap-1:IDE_JSON_MAX_BYTES};
+    if(w.cap>IDE_JSON_MAX_BYTES) w.cap=IDE_JSON_MAX_BYTES;
+    int comma=1;
+    if(ollama) {
+        if(!literal(&w,",\"options\":{")) return -1;
+        comma=0;
+        if(context_tokens && !integer_field(&w,"num_ctx",context_tokens,&comma)) return -1;
+    }
+    if(output_tokens && !integer_field(&w,ollama?"num_predict":"max_tokens",output_tokens,&comma))
+        return -1;
+    if(!sampling_fields(&w,sampling,&comma) ||
+        (ollama && !literal(&w,"}")) || !literal(&w,"}")) return -1;
+    if(out) out[w.n]='\0';
+    *len=w.n;
+    return 0;
+}
+int libai_llama_request_sampling(ide_chat_text model,const ide_chat_message *m,
+    size_t count,int stream,libai_llama_generation_options opts,
+    libai_sampling_options sampling,char *out,size_t cap,size_t *len)
+{
+    return request_options(model,m,count,stream,0,0,opts.output_tokens,sampling,out,cap,len);
+}
 int libai_llama_request_options(ide_chat_text model,const ide_chat_message *m,
     size_t count,int stream,libai_llama_generation_options opts,
     char *out,size_t cap,size_t *len)
 {
-    if (!len) return -1;
-    *len=0;
-    if (opts.output_tokens>INT_MAX) return -1;
-    if (ide_chat_request(model,m,count,stream,out,cap,len)) return -1;
-    if (!opts.output_tokens) return 0;
-    size_t start=*len-1;
-    char suffix[64];
-    int n=snprintf(suffix,sizeof suffix,",\"max_tokens\":%zu}",opts.output_tokens);
-    *len=0;
-    if (n<0 || (size_t)n>=sizeof suffix || (out && (size_t)n>=cap-start) ||
-        (size_t)n>IDE_JSON_MAX_BYTES-start) return -1;
-    if(out) memcpy(out+start,suffix,(size_t)n+1);
-    *len=start+(size_t)n;
-    return 0;
+    return libai_llama_request_sampling(model,m,count,stream,opts,
+        (libai_sampling_options){0},out,cap,len);
+}
+int libai_ollama_request_sampling(ide_ollama_text model,const ide_ollama_message *m,
+    size_t count,int stream,libai_ollama_generation_options opts,
+    libai_sampling_options sampling,char *out,size_t cap,size_t *len)
+{
+    return request_options(model,m,count,stream,1,opts.context_tokens,opts.output_tokens,
+        sampling,out,cap,len);
 }

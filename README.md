@@ -837,3 +837,53 @@ accounts separately for its automatic streaming `include_usage` suffix,
 returning the existing limit error if that suffix would overflow. Successful
 wire bytes and completion semantics remain unchanged; response size and
 transport behavior are unchanged.
+
+
+### Explicit sampling preferences
+
+`LIBAI_HAVE_SAMPLING_OPTIONS` adds a portable subset of optional
+sampling values for both native Ollama and llama.cpp compatible chat:
+temperature (0.000–2.000), top-p (0.000–1.000), top-k (positive int)
+and a nonnegative seed fitting an int. Temperature and top-p use unsigned
+thousandths, rather than locale-dependent floating-point conversion.
+Only flags explicitly selected in `libai_sampling_options.enabled` are
+serialized; unset flags preserve the server's own defaults even if a
+value field is populated. In particular, enabled temperature or seed
+zero differs from omitting the field.
+
+For example, opt in to temperature 0.000 and seed 42, without changing
+other sampling choices:
+
+    libai_sampling_options sample = {
+        .enabled = LIBAI_SAMPLING_TEMPERATURE | LIBAI_SAMPLING_SEED,
+        .temperature_milli = 0, .seed = 42
+    };
+
+The additive `libai_ollama_provider_sampling()` and
+`libai_llama_provider_sampling()` constructors borrow the explicit
+transport, existing generation limits and sampling preferences in their
+respective sampling config structs. `libai_ollama_request_sampling()`
+and `libai_llama_request_sampling()` offer the same offline request
+rendering and exact NULL/0 sizing. Ollama combines all enabled options
+with `num_ctx`/`num_predict` in one options object; llama.cpp
+uses top-level sampling fields alongside `max_tokens`. The ordinary
+provider and generation constructors, public existing structs, request
+defaults and response handling remain unchanged.
+
+These are explicit common-range requests only, based on the
+[Ollama native options](https://docs.ollama.com/modelfile) and
+[llama.cpp server options](https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md).
+A particular model or compatible endpoint may refuse or reinterpret a
+preference; the library reports actual failures and never assumes
+support, retries with different settings, or promises deterministic
+output across models/backends. Invalid enabled values or unknown flags
+fail before the chat/stream request. Model-list discovery remains
+independent. No automatic request or change to server-global settings
+is introduced.
+
+**Česky:** Nové volitelné parametry omezují výběr tokenů (teplota,
+top-p, top-k) a umožňují zadat seed. Maska určuje, které hodnoty se
+skutečně odesílají; nevybrané parametry ponechávají výchozí hodnotu
+serveru. Nulu lze explicitně odeslat, kde je povolena. Seed je požadavek
+na poskytovatele, nikoli záruka shodného výstupu mezi zařízeními či
+verzemi modelu. Původní API a jeho chování se nemění.

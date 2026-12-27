@@ -86,6 +86,42 @@ proc metadata_response {provider scenario payload} {
     } else {return [list "400 Bad Request" {}]}
     return [list "200 OK" $body]
 }
+# Check exact optional sampling wire objects and produce ordinary responses.
+# The same request exercises stream usage counts, without changing defaults.
+proc sampling_response {provider scenario payload} {
+    if {$provider ni {ollama llama} || $scenario ni {all default plain rejected}} {
+        return [list "400 Bad Request" {}]
+    }
+    set stream [expr {[string first {"stream":true} $payload]>=0}]
+    set expected [format "\{\"model\":\"abc\",\"messages\":\[\{\"role\":\"user\",\"content\":\"hi\"\}\],\"stream\":%s" [expr {$stream?"true":"false"}]]
+    # The format above omits the outer closing brace intentionally.
+    if {$scenario ne "plain"} {
+        if {$provider eq "ollama"} {
+            append expected ",\"options\":\{\"num_ctx\":32768,\"num_predict\":4096"
+        } else {
+            append expected {,"max_tokens":4096}
+        }
+        if {$scenario eq "all" || $scenario eq "rejected"} {
+            append expected {,"temperature":0.000,"top_p":0.875,"top_k":40,"seed":0}
+        }
+        if {$provider eq "ollama"} {append expected "\}"}
+    }
+    if {$stream && $provider eq "llama"} {append expected {,"stream_options":{"include_usage":true}}}
+    append expected "\}"
+    if {$payload ne $expected} {return [list "400 Bad Request" {}]}
+    if {$scenario eq "rejected"} {return [list "422 Unprocessable Entity" {}]}
+    if {$provider eq "ollama"} {
+        set body {{"message":{"content":"ready"},"done":true,"prompt_eval_count":42,"eval_count":7}}
+        if {$stream} {append body "\n"}
+    } elseif {$stream} {
+        set part {{"choices":[{"index":0,"delta":{"content":"ready"},"finish_reason":"stop"}]}}
+        set usage {{"choices":[],"usage":{"prompt_tokens":42,"completion_tokens":7}}}
+        set body "data: $part\n\ndata: $usage\n\ndata: \[DONE\]\n\n"
+    } else {
+        set body {{"choices":[{"index":0,"message":{"role":"assistant","content":"ready"},"finish_reason":"stop"}],"usage":{"prompt_tokens":42,"completion_tokens":7}}}
+    }
+    return [list "200 OK" $body]
+}
 proc request {ch} {
     global buffers
     append buffers($ch) [read $ch]
@@ -93,7 +129,11 @@ proc request {ch} {
     if {$end < 0 && ![eof $ch]} {return}
     if {[regexp -nocase {Content-Length: ([0-9]+)} $buffers($ch) -> n] &&
         [string length $buffers($ch)] < $end+4+$n && ![eof $ch]} {return}
-    if {[regexp {^POST /metadata-(ollama|llama)-([a-z-]+) HTTP/} $buffers($ch) -> provider scenario]} {
+    if {[regexp {^POST /sampling-(ollama|llama)-([a-z-]+) HTTP/} $buffers($ch) -> provider scenario]} {
+        set payload [string range $buffers($ch) [expr {$end+4}] end]
+        lassign [sampling_response $provider $scenario $payload] status body
+        puts -nonewline $ch "HTTP/1.1 $status\r\nContent-Length: [string length $body]\r\nConnection: close\r\n\r\n$body"
+    } elseif {[regexp {^POST /metadata-(ollama|llama)-([a-z-]+) HTTP/} $buffers($ch) -> provider scenario]} {
         set payload [string range $buffers($ch) [expr {$end+4}] end]
         lassign [metadata_response $provider $scenario $payload] status body
         puts -nonewline $ch "HTTP/1.1 $status\r\nContent-Length: [string length $body]\r\nConnection: close\r\n\r\n$body"
