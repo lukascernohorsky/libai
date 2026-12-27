@@ -443,6 +443,29 @@ Dotaz je výslovný, bez automatického načítání modelů nebo komunikace.
 
 
 
+The text-only adapters also tolerate ordinary separated metadata frames
+from reasoning-capable models (`LIBAI_HAVE_TEXT_METADATA_FRAMES`), such
+as Ollama's `message.thinking` and llama.cpp's `delta.reasoning_content`.
+See upstream [Ollama streaming](https://docs.ollama.com/capabilities/streaming)
+and [llama.cpp server](https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md).
+The metadata is not copied to the output, emitted as content, retained
+in conversation history by the library, or offered as a separate event.
+Only the actual content field is delivered to the caller. The library
+does not request a particular reasoning mode or extract text hidden
+inside an ordinary content field. The low-level frame decoders provide
+only an optional presence flag, not metadata bytes. A nonempty
+metadata-only completion with no visible answer fails the ordinary
+completion contract; ordinary empty responses without such metadata
+remain supported. Existing finish, truncation, cancellation and
+unsupported-tool checks still apply; malformed metadata types fail.
+
+**Česky:** Samostatné části odpovědi v `thinking` či
+`reasoning_content` již nepřerušují platné textové odpovědi.
+Jejich obsah se nepředává ani nepřidává do historie. Pouze skutečný
+text odpovědi je dostupný prostřednictvím původních událostí.
+Odpověď tvořená pouze neprázdnými metadaty bez textového výsledku
+se nepovažuje za úspěšně dokončenou.
+
 For a separate model maximum or serving-policy snapshot, select the
 optional `LIBAI_HAVE_OLLAMA_MODEL_CONTEXT` API. Call
 `libai_ollama_model_context_query()` with the full caller-configured

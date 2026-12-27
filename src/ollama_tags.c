@@ -62,7 +62,7 @@ typedef struct {
     char *content, *error;
     ide_provider_sink sink;
     void *arg;
-    int done;
+    int done,text_seen,metadata_seen;
     libai_token_usage usage;
     ide_provider_result failure;
     const ide_cancel *cancel;
@@ -71,19 +71,22 @@ static int record(void *arg,const char *p,size_t n)
 {
     stream_state *s=arg;
     ide_ollama_reply reply;
+    int metadata;
     if(ide_cancelled(s->cancel)) {s->failure=IDE_PROVIDER_CANCELLED;return -1;}
-    if(s->done || ide_ollama_decode(p,n,s->tokens,1024,s->content,
-        IDE_JSON_MAX_BYTES+1u,s->error,IDE_JSON_MAX_BYTES+1u,&reply)) {
+    if(s->done || libai_ollama_decode_frame(p,n,s->tokens,1024,s->content,
+        IDE_JSON_MAX_BYTES+1u,s->error,IDE_JSON_MAX_BYTES+1u,&reply,&metadata)) {
         s->failure=IDE_PROVIDER_PROTOCOL;return -1;
     }
     if(reply.has_error) {s->failure=IDE_PROVIDER_REMOTE;return -1;}
-    if(!reply.has_done || (!reply.has_content && !reply.done)) {
+    if(!reply.has_done || (!reply.has_content && !reply.done && !metadata)) {
         s->failure=IDE_PROVIDER_PROTOCOL;return -1;
     }
     if(reply.has_content && reply.content_len &&
         s->sink(IDE_PROVIDER_CONTENT,(ide_provider_text){s->content,reply.content_len},s->arg)) {
         s->failure=IDE_PROVIDER_SINK;return -1;
     }
+    s->text_seen |= reply.has_content && reply.content_len!=0;
+    s->metadata_seen |= metadata;
     if(ide_cancelled(s->cancel)) {s->failure=IDE_PROVIDER_CANCELLED;return -1;}
     if(reply.truncated) {s->failure=IDE_PROVIDER_REMOTE;return -1;}
     s->done=reply.done;
@@ -144,7 +147,9 @@ static ide_provider_result chat_with_options(const ide_ollama_config *cfg,
         result=http_result(rc,status,request);
         if(rc==IDE_HTTP_SINK && s.failure!=IDE_PROVIDER_OK) result=s.failure;
         if(result!=IDE_PROVIDER_OK) goto done;
-        if(ide_ndjson_finish(&s.framing) || !s.done) {result=IDE_PROVIDER_PROTOCOL;goto done;}
+        if(ide_ndjson_finish(&s.framing) || !s.done || (s.metadata_seen && !s.text_seen)) {
+            result=IDE_PROVIDER_PROTOCOL;goto done;
+        }
         if(ide_cancelled(request->cancel)) {result=IDE_PROVIDER_CANCELLED;goto done;}
         if(sink(IDE_PROVIDER_DONE,(ide_provider_text){NULL,0},arg)) result=IDE_PROVIDER_SINK;
         if(result==IDE_PROVIDER_OK && request->usage) *request->usage=s.usage;
@@ -154,10 +159,13 @@ static ide_provider_result chat_with_options(const ide_ollama_config *cfg,
         collect,&r,&status,request->cancel);
     result=http_result(rc,status,request);
     if(result!=IDE_PROVIDER_OK) goto done;
-    if(ide_ollama_decode(r.data,r.len,tokens,1024,content,IDE_JSON_MAX_BYTES+1u,
-        error,IDE_JSON_MAX_BYTES+1u,&reply)) {result=IDE_PROVIDER_PROTOCOL;goto done;}
+    int metadata;
+    if(libai_ollama_decode_frame(r.data,r.len,tokens,1024,content,IDE_JSON_MAX_BYTES+1u,
+        error,IDE_JSON_MAX_BYTES+1u,&reply,&metadata)) {result=IDE_PROVIDER_PROTOCOL;goto done;}
     if(reply.has_error || reply.truncated) {result=IDE_PROVIDER_REMOTE;goto done;}
-    if(!reply.has_content || !reply.has_done || !reply.done) {result=IDE_PROVIDER_PROTOCOL;goto done;}
+    if(!reply.has_content || !reply.has_done || !reply.done || (metadata && !reply.content_len)) {
+        result=IDE_PROVIDER_PROTOCOL;goto done;
+    }
     if(ide_cancelled(request->cancel)) {result=IDE_PROVIDER_CANCELLED;goto done;}
     if(sink(IDE_PROVIDER_CONTENT,(ide_provider_text){content,reply.content_len},arg)) {
         result=IDE_PROVIDER_SINK;goto done;

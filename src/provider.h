@@ -28,6 +28,9 @@ typedef struct {
     ide_provider_error *error; /* optional caller-owned output, reset each call */
     libai_token_usage *usage; /* optional caller-owned output, valid on success */
 } ide_provider_request;
+/* Ollama and llama.cpp adapters accept separated non-content metadata frames.
+ * Only visible content is emitted; there is no reasoning event. */
+#define LIBAI_HAVE_TEXT_METADATA_FRAMES 1
 typedef enum { IDE_PROVIDER_MODEL, IDE_PROVIDER_CONTENT, IDE_PROVIDER_DONE } ide_provider_event;
 typedef int (*ide_provider_sink)(ide_provider_event, ide_provider_text, void *);
 typedef ide_provider_result (*ide_provider_run)(void *, const ide_provider_request *,

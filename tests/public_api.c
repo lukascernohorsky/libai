@@ -2,9 +2,13 @@
 #ifdef LIBAI_TEST_INSTALLED_HEADERS
 #include <libai/libai.h>
 #include <libai/libai.h>
+#include <libai/ollama_json.h>
+#include <libai/llama_json.h>
 #else
 #include "libai.h"
 #include "libai.h"
+#include "ollama_json.h"
+#include "llama_json.h"
 #endif
 /* Consumers select optional features through their advertised macros,
  * not just by testing whether the corresponding declarations compile. */
@@ -13,7 +17,7 @@
     LIBAI_HAVE_CONTEXT_SESSION_COMPLETION != 1 || LIBAI_HAVE_CONTEXT_CALIBRATION != 1 || \
     LIBAI_HAVE_CONTEXT_PROMPT_SIZE != 1 || LIBAI_HAVE_USAGE_SUMMARY != 1 || \
     LIBAI_HAVE_USAGE_SUMMARY_MERGE != 1 || LIBAI_HAVE_OLLAMA_GENERATION_OPTIONS != 1 || \
-    LIBAI_HAVE_OLLAMA_RUNTIME_CONTEXT != 1 || LIBAI_HAVE_OLLAMA_MODEL_CONTEXT != 1 || LIBAI_HAVE_LLAMA_GENERATION_OPTIONS != 1 || LIBAI_HAVE_LLAMA_MODELS_DECODE != 1 || \
+    LIBAI_HAVE_OLLAMA_RUNTIME_CONTEXT != 1 || LIBAI_HAVE_OLLAMA_MODEL_CONTEXT != 1 || LIBAI_HAVE_TEXT_METADATA_FRAMES != 1 || LIBAI_HAVE_LLAMA_GENERATION_OPTIONS != 1 || LIBAI_HAVE_LLAMA_MODELS_DECODE != 1 || \
     LIBAI_HAVE_MODEL_LIST != 1 || LIBAI_HAVE_MODEL_LIST_MEASURE != 1 || \
     LIBAI_HAVE_MODEL_LIST_COPY_ID != 1 || LIBAI_HAVE_MODEL_LIST_SEARCH != 1 || \
     LIBAI_HAVE_MODEL_LIST_FILTER_ROWS != 1 || LIBAI_HAVE_MODEL_LIST_FILTER_INDEX != 1 || \
@@ -98,6 +102,18 @@ int main(void)
         libai_ollama_model_context_query(NULL,5000,(ide_provider_text){"local",5},NULL,&model_info,
             &model_error)!=IDE_PROVIDER_INVALID || model_error.code!=IDE_PROVIDER_INVALID ||
         model_info.model_limit!=393216 || model_info.serving_limit!=65536)
+        return 2;
+    ide_json_token token_workspace[64];
+    char visible[16],diagnostic[16];
+    ide_ollama_reply oreply;
+    ide_llama_reply lreply;
+    int metadata;
+    const char oframe[]="{\"message\":{\"thinking\":\"not-output\"},\"done\":false}";
+    const char lframe[]="{\"choices\":[{\"index\":0,\"delta\":{\"reasoning_content\":\"not-output\"},\"finish_reason\":null}]}";
+    if (libai_ollama_decode_frame(oframe,sizeof oframe-1,token_workspace,64,visible,sizeof visible,
+            diagnostic,sizeof diagnostic,&oreply,&metadata) || !metadata || oreply.has_content ||
+        libai_llama_decode_frame(lframe,sizeof lframe-1,1,token_workspace,64,visible,sizeof visible,&lreply,
+            &metadata) || !metadata || lreply.has_content)
         return 2;
     libai_ollama_generation_config ollama={{NULL,5000,NULL},{32768,4096}};
     libai_llama_generation_config llama={{NULL,5000,NULL},{4096}};

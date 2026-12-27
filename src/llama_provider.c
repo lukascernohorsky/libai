@@ -102,7 +102,7 @@ typedef struct {
     void *arg;
     const ide_cancel *cancel;
     ide_provider_result failure;
-    int finished,truncated,usage_tail;
+    int finished,truncated,usage_tail,text_seen,metadata_seen;
     libai_token_usage usage;
 } stream;
 /* A later usage event can revise a measured count, but an omitted count
@@ -117,9 +117,10 @@ static int record(void *arg,const char *p,size_t n)
 {
     stream *s=arg;
     ide_llama_reply reply;
+    int metadata;
     if(ide_cancelled(s->cancel)) {s->failure=IDE_PROVIDER_CANCELLED;return -1;}
-    if(ide_llama_decode(p,n,1,s->tokens,1024,s->content,
-        IDE_JSON_MAX_BYTES+1u,&reply)) {
+    if(libai_llama_decode_frame(p,n,1,s->tokens,1024,s->content,
+        IDE_JSON_MAX_BYTES+1u,&reply,&metadata)) {
         s->failure=IDE_PROVIDER_PROTOCOL;return -1;
     }
     if(reply.usage_only) {
@@ -134,6 +135,8 @@ static int record(void *arg,const char *p,size_t n)
         s->sink(IDE_PROVIDER_CONTENT,(ide_provider_text){s->content,reply.content_len},s->arg)) {
         s->failure=IDE_PROVIDER_SINK;return -1;
     }
+    s->text_seen |= reply.has_content && reply.content_len!=0;
+    s->metadata_seen |= metadata;
     update_usage(&s->usage,reply.usage);
     s->finished=reply.finished;
     s->truncated=reply.truncated;
@@ -209,6 +212,7 @@ static ide_provider_result chat_with_options(const ide_llama_config *cfg,
         if(ide_sse_finish(&s.framing) || !s.finished) {result=IDE_PROVIDER_PROTOCOL;goto done;}
         /* A truncated/refused completion must not enter successful history. */
         if(s.truncated) {result=IDE_PROVIDER_REMOTE;goto done;}
+        if(s.metadata_seen && !s.text_seen) {result=IDE_PROVIDER_PROTOCOL;goto done;}
         if(q->usage) *q->usage=s.usage;
     } else {
         ide_http_result rc=ide_http_request_cancel(cfg->chat_url,body,len,cfg->timeout_ms,
@@ -216,10 +220,12 @@ static ide_provider_result chat_with_options(const ide_llama_config *cfg,
         result=http_result(rc,status,q);
         if(result!=IDE_PROVIDER_OK) goto done;
         ide_llama_reply reply;
-        if(ide_llama_decode(r.data,r.len,0,tokens,1024,content,IDE_JSON_MAX_BYTES+1u,&reply)) {
+        int metadata;
+        if(libai_llama_decode_frame(r.data,r.len,0,tokens,1024,content,IDE_JSON_MAX_BYTES+1u,&reply,&metadata)) {
             result=IDE_PROVIDER_PROTOCOL;goto done;
         }
         if(reply.remote_error || reply.truncated) {result=IDE_PROVIDER_REMOTE;goto done;}
+        if(metadata && !reply.content_len) {result=IDE_PROVIDER_PROTOCOL;goto done;}
         if(ide_cancelled(q->cancel)) {result=IDE_PROVIDER_CANCELLED;goto done;}
         if(sink(IDE_PROVIDER_CONTENT,(ide_provider_text){content,reply.content_len},arg)) {
             result=IDE_PROVIDER_SINK;goto done;

@@ -15,4 +15,9 @@ typedef struct {
  * Streaming caller must separately validate finish state and SSE [DONE]. */
 int ide_llama_decode(const char *,size_t,int streaming,ide_json_token *,size_t,
     char *,size_t,ide_llama_reply *);
+/* Optional presence flag for nonempty reasoning_content metadata in a
+ * valid full message or streaming delta. No metadata bytes are copied.
+ * Null/missing/empty metadata leaves the flag zero; invalid types fail. */
+int libai_llama_decode_frame(const char *,size_t,int,ide_json_token *,size_t,
+    char *,size_t,ide_llama_reply *,int *ignored_metadata);
 #endif

@@ -6,6 +6,86 @@ proc accept {ch addr port} {
     fconfigure $ch -blocking 0 -translation binary -buffering none
     fileevent $ch readable [list request $ch]
 }
+# Ordinary text-only responses with separate non-content fields. Synthetic
+# sentinel values are never interpreted or included in the answer.
+proc metadata_response {provider scenario payload} {
+    set stream [string match "stream-*" $scenario]
+    set expected {{"model":"abc","messages":[{"role":"user","content":"hi"}],"stream":false}}
+    if {$stream && $provider eq "ollama"} {
+        set expected {{"model":"abc","messages":[{"role":"user","content":"hi"}],"stream":true}}
+    } elseif {$stream && $provider eq "llama"} {
+        set expected {{"model":"abc","messages":[{"role":"user","content":"hi"}],"stream":true,"stream_options":{"include_usage":true}}}
+    }
+    if {$payload ne $expected} {return [list "400 Bad Request" {}]}
+    if {$provider eq "ollama"} {
+        set head {{"message":{"thinking":"not-output"},"done":false}}
+        set mid {{"message":{"thinking":"not-output","content":"alpha","auxiliary":"ignored"},"done":false}}
+        set finish {{"message":{"thinking":"not-output","content":"beta"},"done":true,"done_reason":"stop","prompt_eval_count":42,"eval_count":7}}
+        set empty {{"message":{"content":""},"done":true,"done_reason":"stop","prompt_eval_count":42,"eval_count":7}}
+        switch -- $scenario {
+            stream-ok {set body "$head\n$mid\n$finish\n"}
+            stream-null {
+                set mid {{"message":{"thinking":null,"content":"alpha"},"done":false}}
+                set finish [string map {not-output {}} $finish]
+                set body "$mid\n$finish\n"
+            }
+            stream-only {set body "$head\n$empty\n"}
+            stream-bad {set body "[string map {\"not-output\" 12} $mid]\n$finish\n"}
+            stream-unknown {
+                set unknown {{"message":{"unrecognized":"metadata"},"done":false}}
+                set body "$unknown\n$finish\n"
+            }
+            stream-tool {
+                set tool {{"message":{"thinking":"not-output","tool_calls":[{}]},"done":false}}
+                set body "$tool\n$finish\n"
+            }
+            stream-incomplete {set body "$head\n$mid\n"}
+            stream-after {set body "$head\n$mid\n$finish\n$head\n"}
+            stream-length {set body "$head\n$mid\n[string map {stop length} $finish]\n"}
+            stream-empty {set body "$empty\n"}
+            chat-ok {set body [string map {beta alphabeta} $finish]}
+            chat-only {set body [string map {beta {}} $finish]}
+            chat-empty {set body $empty}
+            chat-bad {set body [string map {\"not-output\" 12} [string map {beta alphabeta} $finish]]}
+            default {return [list "400 Bad Request" {}]}
+        }
+    } elseif {$provider eq "llama"} {
+        set head {{"choices":[{"index":0,"delta":{"reasoning_content":"not-output"},"finish_reason":null}]}}
+        set mid {{"choices":[{"index":0,"delta":{"reasoning_content":"not-output","content":"alpha","auxiliary":"ignored"},"finish_reason":null}]}}
+        set finish {{"choices":[{"index":0,"delta":{"reasoning_content":"not-output","content":"beta"},"finish_reason":"stop"}],"usage":{"prompt_tokens":42,"completion_tokens":7}}}
+        set empty {{"choices":[{"index":0,"delta":{"content":""},"finish_reason":"stop"}],"usage":{"prompt_tokens":42,"completion_tokens":7}}}
+        set full {{"choices":[{"index":0,"message":{"role":"assistant","reasoning_content":"not-output","content":"alphabeta"},"finish_reason":"stop"}],"usage":{"prompt_tokens":42,"completion_tokens":7}}}
+        set done "data: \[DONE\]\n\n"
+        switch -- $scenario {
+            stream-ok {set body "data: $head\n\ndata: $mid\n\ndata: $finish\n\n$done"}
+            stream-null {
+                set mid {{"choices":[{"index":0,"delta":{"reasoning_content":null,"content":"alpha"},"finish_reason":null}]}}
+                set finish [string map {not-output {}} $finish]
+                set body "data: $mid\n\ndata: $finish\n\n$done"
+            }
+            stream-only {set body "data: $head\n\ndata: $empty\n\n$done"}
+            stream-bad {set body "data: [string map {\"not-output\" 12} $mid]\n\ndata: $finish\n\n$done"}
+            stream-unknown {
+                set unknown {{"choices":[{"index":0,"delta":{"unrecognized":"metadata"},"finish_reason":null}]}}
+                set body "data: $unknown\n\ndata: $finish\n\n$done"
+            }
+            stream-tool {
+                set tool {{"choices":[{"index":0,"delta":{"reasoning_content":"not-output","tool_calls":[{}]},"finish_reason":null}]}}
+                set body "data: $tool\n\ndata: $finish\n\n$done"
+            }
+            stream-incomplete {set body "data: $head\n\ndata: $mid\n\n"}
+            stream-after {set body "data: $head\n\ndata: $mid\n\ndata: $finish\n\ndata: $head\n\n$done"}
+            stream-length {set body "data: $head\n\ndata: $mid\n\ndata: [string map {stop length} $finish]\n\n$done"}
+            stream-empty {set body "data: $empty\n\n$done"}
+            chat-ok {set body $full}
+            chat-only {set body [string map {alphabeta {}} $full]}
+            chat-empty {set body [string map {alphabeta {} not-output {}} $full]}
+            chat-bad {set body [string map {\"not-output\" 12} $full]}
+            default {return [list "400 Bad Request" {}]}
+        }
+    } else {return [list "400 Bad Request" {}]}
+    return [list "200 OK" $body]
+}
 proc request {ch} {
     global buffers
     append buffers($ch) [read $ch]
@@ -13,7 +93,11 @@ proc request {ch} {
     if {$end < 0 && ![eof $ch]} {return}
     if {[regexp -nocase {Content-Length: ([0-9]+)} $buffers($ch) -> n] &&
         [string length $buffers($ch)] < $end+4+$n && ![eof $ch]} {return}
-    if {[string match "GET /api/ps *" $buffers($ch)] ||
+    if {[regexp {^POST /metadata-(ollama|llama)-([a-z-]+) HTTP/} $buffers($ch) -> provider scenario]} {
+        set payload [string range $buffers($ch) [expr {$end+4}] end]
+        lassign [metadata_response $provider $scenario $payload] status body
+        puts -nonewline $ch "HTTP/1.1 $status\r\nContent-Length: [string length $body]\r\nConnection: close\r\n\r\n$body"
+    } elseif {[string match "GET /api/ps *" $buffers($ch)] ||
         [string match "GET /ps-* *" $buffers($ch)]} {
         set status "200 OK"
         set body {{"models":[{"name":"other","context_length":393216},{"name":"mistral3:latest","model":"mistral3:latest","context_length":32768}]}}

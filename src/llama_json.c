@@ -9,9 +9,10 @@ static size_t field(const char *p,const ide_json_token *t,size_t obj,const char 
         if(key(p,t[i],name)) return i+1;
     return 0;
 }
-int ide_llama_decode(const char *p,size_t n,int streaming,ide_json_token *t,size_t cap,
-    char *content,size_t cc,ide_llama_reply *out)
+int libai_llama_decode_frame(const char *p,size_t n,int streaming,ide_json_token *t,size_t cap,
+    char *content,size_t cc,ide_llama_reply *out,int *ignored_metadata)
 {
+    if(ignored_metadata) *ignored_metadata=0;
     if(!out) return -1;
     *out=(ide_llama_reply){0};
     if(cap>1024u) cap=1024u;
@@ -58,13 +59,23 @@ int ide_llama_decode(const char *p,size_t n,int streaming,ide_json_token *t,size
     size_t tools=field(p,t,msg,"tool_calls"), function=field(p,t,msg,"function_call");
     if((tools && t[tools].kind!=IDE_JSON_NULL) ||
         (function && t[function].kind!=IDE_JSON_NULL)) return -1;
+    size_t metadata=field(p,t,msg,"reasoning_content");
+    if(metadata && t[metadata].kind!=IDE_JSON_STRING && t[metadata].kind!=IDE_JSON_NULL) return -1;
+    int nonempty_metadata=metadata && t[metadata].kind==IDE_JSON_STRING &&
+        t[metadata].end-t[metadata].start>2;
     size_t data=field(p,t,msg,"content");
     if(data && t[data].kind!=IDE_JSON_NULL) {
         if(decode(p,t[data],content,cc,&v.content_len)) return -1;
         v.has_content=1;
     }
     if(!streaming && (!v.has_content || !v.finished || !role)) return -1;
-    if(streaming && !v.has_content && !v.finished && !role) return -1;
+    if(streaming && !v.has_content && !v.finished && !role && !nonempty_metadata) return -1;
     *out=v;
+    if(ignored_metadata) *ignored_metadata=nonempty_metadata;
     return 0;
+}
+int ide_llama_decode(const char *p,size_t n,int streaming,ide_json_token *t,size_t cap,
+    char *content,size_t cc,ide_llama_reply *out)
+{
+    return libai_llama_decode_frame(p,n,streaming,t,cap,content,cc,out,NULL);
 }

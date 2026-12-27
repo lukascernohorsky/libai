@@ -7,11 +7,13 @@
 
 /* Bound quadratic duplicate checking independently of caller capacity. */
 #define MAX_REPLY_TOKENS 1024u
-int ide_ollama_decode(const char *p, size_t n, ide_json_token *t,
+int libai_ollama_decode_frame(const char *p, size_t n, ide_json_token *t,
     size_t cap, char *content, size_t cc, char *error, size_t ec,
-    ide_ollama_reply *out)
+    ide_ollama_reply *out,int *ignored_metadata)
 {
+    if (ignored_metadata) *ignored_metadata=0;
     size_t count;
+    int nonempty_metadata=0;
     ide_ollama_reply v = {0};
     if (!out) return -1;
     *out = v;
@@ -49,6 +51,9 @@ int ide_ollama_decode(const char *p, size_t n, ide_json_token *t,
                 if (key(p,t[j],"content")) {
                     if (decode(p,y,content,cc,&v.content_len)) return -1;
                     v.has_content = 1;
+                } else if (key(p,t[j],"thinking")) {
+                    if (y.kind!=IDE_JSON_STRING && y.kind!=IDE_JSON_NULL) return -1;
+                    nonempty_metadata=y.kind==IDE_JSON_STRING && y.end-y.start>2;
                 } else if (key(p,t[j],"role")) {
                     if (y.kind != IDE_JSON_STRING || !key(p,y,"assistant")) return -1;
                 } else if (key(p,t[j],"tool_calls")) {
@@ -58,10 +63,16 @@ int ide_ollama_decode(const char *p, size_t n, ide_json_token *t,
             }
         }
     }
-    if (v.has_error ? (v.has_content || v.has_done || has_reason) : !v.has_done) return -1;
+    if (v.has_error ? (v.has_content || v.has_done || has_reason || nonempty_metadata) : !v.has_done) return -1;
     if (has_reason && !v.done) return -1;
     *out = v;
+    if (ignored_metadata) *ignored_metadata=nonempty_metadata;
     return 0;
+}
+int ide_ollama_decode(const char *p,size_t n,ide_json_token *t,size_t cap,
+    char *content,size_t cc,char *error,size_t ec,ide_ollama_reply *out)
+{
+    return libai_ollama_decode_frame(p,n,t,cap,content,cc,error,ec,out,NULL);
 }
 
 #include "ollama_tags.h"

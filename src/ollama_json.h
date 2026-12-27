@@ -12,4 +12,9 @@ typedef struct {
  * Embedded NUL is supported. On failure discard all output. */
 int ide_ollama_decode(const char *, size_t, ide_json_token *, size_t,
     char *, size_t, char *, size_t, ide_ollama_reply *);
+/* Like the original decoder, with an optional presence flag for nonempty
+ * message.thinking metadata. This metadata is never copied into output.
+ * Null/missing/empty metadata leaves the flag zero; invalid types fail. */
+int libai_ollama_decode_frame(const char *,size_t,ide_json_token *,size_t,
+    char *,size_t,char *,size_t,ide_ollama_reply *,int *ignored_metadata);
 #endif
