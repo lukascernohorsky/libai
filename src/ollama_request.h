@@ -34,4 +34,11 @@ int libai_ollama_request_format(ide_ollama_text,const ide_ollama_message *,size_
     int,libai_ollama_generation_options,libai_sampling_options,libai_response_format,
     char *,size_t,size_t *);
 
+/* Explicit stop sequences alongside generation, sampling and format.
+ * Count zero is byte-identical to request_format(). NULL/0 sizing includes
+ * escaped stop sequences; request limits and ownership remain unchanged. */
+int libai_ollama_request_stop(ide_ollama_text,const ide_ollama_message *,size_t,
+    int,libai_ollama_generation_options,libai_sampling_options,libai_response_format,
+    libai_stop_sequences,char *,size_t,size_t *);
+
 #endif

@@ -958,3 +958,61 @@ strukturovaná data. Režim TEXT zůstává výchozí. Obsah objektu není
 příkaz k provedení akce; jeho význam i případná další rozhodnutí jsou
 odpovědností volající aplikace. Není zavedeno žádné automatické provádění
 příkazů, odvozování schématu či opakování požadavku.
+
+### Explicit stop sequences
+
+A caller can request a portable list of generation stop sequences when
+`LIBAI_HAVE_STOP_SEQUENCES` is available. The list is ordinary text data,
+not instructions interpreted by libai. For example:
+
+    const ide_chat_text items[] = {{"\nEND", 4}, {"END OF RECORD", 13}};
+    libai_llama_stop_config cfg = {
+        .base = {
+            .transport = {.chat_url = configured_url, .timeout_ms = 30000},
+            .generation = {.output_tokens = 4096},
+            .format = LIBAI_RESPONSE_TEXT
+        },
+        .stop = { .items = items, .count = 2 }
+    };
+    ide_provider provider = libai_llama_provider_stop(&cfg);
+
+`libai_llama_stop_config` and `libai_ollama_stop_config` wrap the existing
+format config (transport, generation, sampling and response format) and
+borrow the `libai_stop_sequences` list. Keep the config, array and its
+byte spans alive until the synchronous operation returns. The matching
+`libai_llama_request_stop()` and `libai_ollama_request_stop()` serializers
+perform the same exact offline NULL/0 sizing with the fully escaped
+request and its existing 1 MiB cap. `libai_stop_sequences_valid()`
+validates a proposed list without network access.
+
+The local portable bound is four distinct sequences, each 1–256 UTF-8
+bytes, with no embedded NUL, DEL or ASCII control bytes other than tab,
+carriage return and newline. Count zero omits the preference even if
+`items` is non-null, retaining normal provider defaults; it does not
+request that configured model/server stop rules be removed. Nonempty
+sequences are transmitted in caller order without trimming, case folding,
+Unicode normalization or interpretation. Invalid preferences fail before
+chat/stream contact; model-list operations are independent. The same
+`stop` array is placed in Ollama's existing `options` object (see
+[Ollama Options](https://github.com/ollama/ollama/blob/main/api/types.go))
+and at the top level of the llama.cpp compatible chat request (see
+[llama.cpp server](https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md)).
+
+The remote provider decides whether and how to stop. Libai does not scan,
+strip or truncate actual returned text, run actions, silently retry with
+other preferences, or promise that a server supports the option. The
+ordinary completion and token usage rules remain unchanged. When
+combined with JSON-object mode, the complete returned object still must
+pass strict validation; a stopping sequence that leaves incomplete JSON
+cannot produce a successful structured completion. Existing constructors,
+request serializers, byte-for-byte wire defaults, and streaming text
+semantics are unchanged.
+
+**Česky:** Volitelný seznam až čtyř různých ukončovacích sekvencí (každá
+1–256 bajtů platného UTF-8) se předává jako data poskytovateli. Prázdný
+seznam parametr neodesílá a zachovává výchozí nastavení serveru. Povolené
+jsou tabulátor a nové řádky, nikoli NUL, DEL ani ostatní řídicí znaky ASCII.
+Libai zachovává pořadí a přesné bajty, nevykonává akce a nijak samostatně
+neořezává vrácenou odpověď. V režimu JSON objektu musí i po ukončení
+odpovědi projít kompletní validace objektu. Původní API a výchozí chování
+zůstávají beze změny.

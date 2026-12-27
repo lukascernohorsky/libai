@@ -218,6 +218,50 @@ proc format_response {provider scenario payload} {
     }
     return [list "200 OK" $body]
 }
+# Stop sequences are data only. Require exact native and compatible wire
+# placement and return a stop marker verbatim to catch client-side trimming.
+proc stop_response {provider scenario payload} {
+    set stream [string match "stream-*" $scenario]
+    set name [string range $scenario [expr {$stream?7:5}] end]
+    if {$name ni {ok omitted rejected json-ok json-invalid json-length}} {return [list "400 Bad Request" {}]}
+    set expected [format "\{\"model\":\"abc\",\"messages\":\[\{\"role\":\"user\",\"content\":\"hi\"\}\],\"stream\":%s" [expr {$stream?"true":"false"}]]
+    set stops [format {,"stop":["\u000aEND","caf%s","\"\\\u0009","!"]} "\xc3\xa9"]
+    if {$provider eq "ollama"} {
+        append expected ",\"options\":\{\"num_ctx\":32768,\"num_predict\":4096,\"temperature\":0.000,\"seed\":0"
+        if {$name ne "omitted"} {append expected $stops}
+        append expected "\}"
+        if {[string match "json-*" $name]} {append expected {,"format":"json"}}
+    } elseif {$provider eq "llama"} {
+        append expected {,"max_tokens":4096,"temperature":0.000,"seed":0}
+        if {$name ne "omitted"} {append expected $stops}
+        if {[string match "json-*" $name]} {append expected {,"response_format":{"type":"json_object"}}}
+        if {$stream} {append expected {,"stream_options":{"include_usage":true}}}
+    } else {return [list "400 Bad Request" {}]}
+    append expected "\}"
+    if {$payload ne $expected} {return [list "400 Bad Request" {}]}
+    if {$name eq "rejected"} {return [list "422 Unprocessable Entity" {}]}
+    set reason stop
+    set a "result\nE"; set b "NDtail"
+    if {[string match "json-*" $name]} {
+        set a "\{\"answer\":"; set b "\"!\"\}"
+        if {$name eq "json-invalid"} {set b "\"!"}
+        if {$name eq "json-length"} {set reason length}
+    }
+    set first [format_quote $a]; set second [format_quote $b]; set full [format_quote $a$b]
+    if {$provider eq "ollama"} {
+        set head [format {{"message":{"content":%s},"done":false}} $first]
+        set tail [format {{"message":{"content":%s},"done":true,"done_reason":"%s","prompt_eval_count":42,"eval_count":7}} $second $reason]
+        set final [format {{"message":{"content":%s},"done":true,"done_reason":"%s","prompt_eval_count":42,"eval_count":7}} $full $reason]
+        set body [expr {$stream?"$head\n$tail\n":$final}]
+    } else {
+        set head [format {{"choices":[{"index":0,"delta":{"content":%s},"finish_reason":null}]}} $first]
+        set tail [format {{"choices":[{"index":0,"delta":{"content":%s},"finish_reason":"%s"}]}} $second $reason]
+        set final [format {{"choices":[{"index":0,"message":{"role":"assistant","content":%s},"finish_reason":"%s"}],"usage":{"prompt_tokens":42,"completion_tokens":7}}} $full $reason]
+        set usage {{"choices":[],"usage":{"prompt_tokens":42,"completion_tokens":7}}}
+        set body [expr {$stream?"data: $head\n\ndata: $tail\n\ndata: $usage\n\ndata: \[DONE\]\n\n":$final}]
+    }
+    return [list "200 OK" $body]
+}
 proc request {ch} {
     global buffers
     append buffers($ch) [read $ch]
@@ -225,7 +269,11 @@ proc request {ch} {
     if {$end < 0 && ![eof $ch]} {return}
     if {[regexp -nocase {Content-Length: ([0-9]+)} $buffers($ch) -> n] &&
         [string length $buffers($ch)] < $end+4+$n && ![eof $ch]} {return}
-    if {[regexp {^POST /format-(ollama|llama)-([a-z-]+) HTTP/} $buffers($ch) -> provider scenario]} {
+    if {[regexp {^POST /stop-(ollama|llama)-([a-z-]+) HTTP/} $buffers($ch) -> provider scenario]} {
+        set payload [string range $buffers($ch) [expr {$end+4}] end]
+        lassign [stop_response $provider $scenario $payload] status body
+        puts -nonewline $ch "HTTP/1.1 $status\r\nContent-Length: [string length $body]\r\nConnection: close\r\n\r\n$body"
+    } elseif {[regexp {^POST /format-(ollama|llama)-([a-z-]+) HTTP/} $buffers($ch) -> provider scenario]} {
         set payload [string range $buffers($ch) [expr {$end+4}] end]
         lassign [format_response $provider $scenario $payload] status body
         set header "HTTP/1.1 $status\r\nContent-Length: [string length $body]\r\nConnection: close\r\n\r\n"

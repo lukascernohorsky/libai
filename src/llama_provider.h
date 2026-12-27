@@ -39,6 +39,14 @@ typedef struct {
  * object before emitting CONTENT (also in streaming transport); no action
  * execution, schema inference or fallback. Models remain independent. */
 ide_provider libai_llama_provider_format(libai_llama_format_config *);
+typedef struct {
+    libai_llama_format_config base;
+    libai_stop_sequences stop;
+} libai_llama_stop_config;
+/* Borrowed explicit request preferences. Models are independent of stop.
+ * No client-side truncation, action execution, retry or fallback. Invalid
+ * stop preferences reject chat/stream before provider contact. */
+ide_provider libai_llama_provider_stop(libai_llama_stop_config *);
 
 
 /* Configured local operations, not a check of server availability or

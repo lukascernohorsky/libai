@@ -5,6 +5,16 @@
 #include "sampling_options.h"
 #include "response_format.h"
 typedef struct { const char *data; size_t len; } ide_chat_text;
+#define LIBAI_HAVE_STOP_SEQUENCES 1
+#define LIBAI_STOP_MAX_COUNT 4u
+#define LIBAI_STOP_MAX_BYTES 256u
+/* Explicit borrowed UTF-8 stop sequences, in caller order. Count zero
+ * omits the preference (does not clear the server's own defaults). */
+typedef struct { const ide_chat_text *items; size_t count; } libai_stop_sequences;
+/* Each item must be 1..256 bytes, valid UTF-8, no NUL/DEL/other ASCII
+ * controls except TAB, LF and CR; identical byte sequences are rejected.
+ * Do not normalize/trim or interpret any stop sequence. */
+int libai_stop_sequences_valid(libai_stop_sequences);
 typedef enum { IDE_CHAT_SYSTEM, IDE_CHAT_USER, IDE_CHAT_ASSISTANT } ide_chat_role;
 typedef struct { ide_chat_role role; ide_chat_text content; } ide_chat_message;
 /* Shared text-only JSON request for Ollama /api/chat and llama-server
@@ -39,5 +49,12 @@ int libai_llama_request_sampling(ide_chat_text,const ide_chat_message *,size_t,
 int libai_llama_request_format(ide_chat_text,const ide_chat_message *,size_t,
     int,libai_llama_generation_options,libai_sampling_options,libai_response_format,
     char *,size_t,size_t *);
+
+/* Explicit stop sequences alongside generation, sampling and format.
+ * Count zero is byte-identical to request_format(). NULL/0 sizing includes
+ * escaped stop sequences; request limits and ownership remain unchanged. */
+int libai_llama_request_stop(ide_chat_text,const ide_chat_message *,size_t,
+    int,libai_llama_generation_options,libai_sampling_options,libai_response_format,
+    libai_stop_sequences,char *,size_t,size_t *);
 
 #endif

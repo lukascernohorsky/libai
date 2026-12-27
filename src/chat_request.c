@@ -109,17 +109,45 @@ static int sampling_fields(writer *w,libai_sampling_options opts,int *comma)
         (!(opts.enabled & LIBAI_SAMPLING_SEED) ||
             integer_field(w,"seed",opts.seed,comma));
 }
+int libai_stop_sequences_valid(libai_stop_sequences stop)
+{
+    if(stop.count>LIBAI_STOP_MAX_COUNT || (stop.count && !stop.items)) return 0;
+    for(size_t i=0;i<stop.count;++i) {
+        const ide_chat_text item=stop.items[i];
+        if(!item.data || !item.len || item.len>LIBAI_STOP_MAX_BYTES) return 0;
+        for(size_t j=0;j<item.len;++j) {
+            unsigned char c=(unsigned char)item.data[j];
+            if((c<32 && c!='\t' && c!='\n' && c!='\r') || c==127) return 0;
+        }
+        /* The shared UTF-8 writer validates without allocating or writing. */
+        writer w={NULL,0,IDE_JSON_MAX_BYTES};
+        if(!quoted(&w,item)) return 0;
+        for(size_t j=0;j<i;++j)
+            if(item.len==stop.items[j].len && !memcmp(item.data,stop.items[j].data,item.len)) return 0;
+    }
+    return 1;
+}
+static int stop_field(writer *w,libai_stop_sequences stop,int *comma)
+{
+    if(!stop.count) return 1;
+    if(!field_name(w,"stop",comma) || !literal(w,"[")) return 0;
+    for(size_t i=0;i<stop.count;++i)
+        if((i && !literal(w,",")) || !quoted(w,stop.items[i])) return 0;
+    return literal(w,"]");
+}
 static int request_options(ide_chat_text model,const ide_chat_message *m,
     size_t count,int stream,int ollama,size_t context_tokens,size_t output_tokens,
-    libai_sampling_options sampling,libai_response_format format,char *out,size_t cap,size_t *len)
+    libai_sampling_options sampling,libai_response_format format,libai_stop_sequences stop,
+    char *out,size_t cap,size_t *len)
 {
     if(!len) return -1;
     *len=0;
     if(context_tokens>INT_MAX || output_tokens>INT_MAX ||
-        !libai_sampling_options_valid(sampling) || !libai_response_format_valid(format)) return -1;
+        !libai_sampling_options_valid(sampling) || !libai_response_format_valid(format) ||
+        !libai_stop_sequences_valid(stop)) return -1;
     size_t base;
     if(ide_chat_request(model,m,count,stream,out,cap,&base)) return -1;
-    if(!context_tokens && !output_tokens && !sampling.enabled && format==LIBAI_RESPONSE_TEXT) {
+    if(!context_tokens && !output_tokens && !sampling.enabled && !stop.count && format==LIBAI_RESPONSE_TEXT) {
         *len=base;
         return 0;
     }
@@ -127,7 +155,7 @@ static int request_options(ide_chat_text model,const ide_chat_message *m,
      * the same writer and the existing 1 MiB encoded request limit. */
     writer w={out,base-1,out?cap-1:IDE_JSON_MAX_BYTES};
     if(w.cap>IDE_JSON_MAX_BYTES) w.cap=IDE_JSON_MAX_BYTES;
-    if(context_tokens || output_tokens || sampling.enabled) {
+    if(context_tokens || output_tokens || sampling.enabled || stop.count) {
         int comma=1;
         if(ollama) {
             if(!literal(&w,",\"options\":{")) return -1;
@@ -136,7 +164,8 @@ static int request_options(ide_chat_text model,const ide_chat_message *m,
         }
         if(output_tokens && !integer_field(&w,ollama?"num_predict":"max_tokens",output_tokens,&comma))
             return -1;
-        if(!sampling_fields(&w,sampling,&comma) || (ollama && !literal(&w,"}"))) return -1;
+        if(!sampling_fields(&w,sampling,&comma) || !stop_field(&w,stop,&comma) ||
+            (ollama && !literal(&w,"}"))) return -1;
     }
     if(format==LIBAI_RESPONSE_JSON_OBJECT && !literal(&w,ollama?
         ",\"format\":\"json\"":",\"response_format\":{\"type\":\"json_object\"}")) return -1;
@@ -145,12 +174,20 @@ static int request_options(ide_chat_text model,const ide_chat_message *m,
     *len=w.n;
     return 0;
 }
+int libai_llama_request_stop(ide_chat_text model,const ide_chat_message *m,
+    size_t count,int stream,libai_llama_generation_options opts,
+    libai_sampling_options sampling,libai_response_format format,libai_stop_sequences stop,
+    char *out,size_t cap,size_t *len)
+{
+    return request_options(model,m,count,stream,0,0,opts.output_tokens,
+        sampling,format,stop,out,cap,len);
+}
 int libai_llama_request_format(ide_chat_text model,const ide_chat_message *m,
     size_t count,int stream,libai_llama_generation_options opts,
     libai_sampling_options sampling,libai_response_format format,char *out,size_t cap,size_t *len)
 {
-    return request_options(model,m,count,stream,0,0,opts.output_tokens,
-        sampling,format,out,cap,len);
+    return libai_llama_request_stop(model,m,count,stream,opts,sampling,format,
+        (libai_stop_sequences){0},out,cap,len);
 }
 int libai_llama_request_sampling(ide_chat_text model,const ide_chat_message *m,
     size_t count,int stream,libai_llama_generation_options opts,
@@ -166,12 +203,20 @@ int libai_llama_request_options(ide_chat_text model,const ide_chat_message *m,
     return libai_llama_request_sampling(model,m,count,stream,opts,
         (libai_sampling_options){0},out,cap,len);
 }
+int libai_ollama_request_stop(ide_ollama_text model,const ide_ollama_message *m,
+    size_t count,int stream,libai_ollama_generation_options opts,
+    libai_sampling_options sampling,libai_response_format format,libai_stop_sequences stop,
+    char *out,size_t cap,size_t *len)
+{
+    return request_options(model,m,count,stream,1,opts.context_tokens,opts.output_tokens,
+        sampling,format,stop,out,cap,len);
+}
 int libai_ollama_request_format(ide_ollama_text model,const ide_ollama_message *m,
     size_t count,int stream,libai_ollama_generation_options opts,
     libai_sampling_options sampling,libai_response_format format,char *out,size_t cap,size_t *len)
 {
-    return request_options(model,m,count,stream,1,opts.context_tokens,opts.output_tokens,
-        sampling,format,out,cap,len);
+    return libai_ollama_request_stop(model,m,count,stream,opts,sampling,format,
+        (libai_stop_sequences){0},out,cap,len);
 }
 int libai_ollama_request_sampling(ide_ollama_text model,const ide_ollama_message *m,
     size_t count,int stream,libai_ollama_generation_options opts,

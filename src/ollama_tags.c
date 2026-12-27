@@ -108,10 +108,11 @@ static int stream_receive(const char *p,size_t n,void *arg)
 }
 static ide_provider_result chat_with_options(const ide_ollama_config *cfg,
     libai_ollama_generation_options options,libai_sampling_options sampling,libai_response_format format,
-    const ide_provider_request *request,ide_provider_sink sink,void *arg)
+    libai_stop_sequences stop,const ide_provider_request *request,ide_provider_sink sink,void *arg)
 {
     if(!(libai_ollama_config_capabilities(cfg) & LIBAI_CAP_CHAT) ||
-        !libai_sampling_options_valid(sampling) || !libai_response_format_valid(format)) return IDE_PROVIDER_INVALID;
+        !libai_sampling_options_valid(sampling) || !libai_response_format_valid(format) ||
+        !libai_stop_sequences_valid(stop)) return IDE_PROVIDER_INVALID;
     ide_provider_result result=IDE_PROVIDER_MEMORY;
     ide_ollama_message *messages=malloc(request->count*sizeof *messages);
     char *body=NULL,*content=NULL,*error=NULL;
@@ -133,12 +134,12 @@ static ide_provider_result chat_with_options(const ide_ollama_config *cfg,
         messages[i].content=(ide_ollama_text){m->content.data,m->content.len};
     }
     const ide_ollama_text model={request->model.data,request->model.len};
-    if(libai_ollama_request_format(model,messages,request->count,streaming,options,sampling,format,NULL,0,&body_len)) {
+    if(libai_ollama_request_stop(model,messages,request->count,streaming,options,sampling,format,stop,NULL,0,&body_len)) {
         result=IDE_PROVIDER_INVALID;goto done;
     }
     body=malloc(body_len+1u);
     if(!body) goto done;
-    if(libai_ollama_request_format(model,messages,request->count,streaming,options,sampling,format,body,body_len+1u,&len) ||
+    if(libai_ollama_request_stop(model,messages,request->count,streaming,options,sampling,format,stop,body,body_len+1u,&len) ||
         len!=body_len) {result=IDE_PROVIDER_INVALID;goto done;}
     r.data=malloc(IDE_JSON_MAX_BYTES);
     tokens=malloc(1024u*sizeof *tokens);
@@ -204,7 +205,7 @@ done:
 static ide_provider_result chat(void *ctx,const ide_provider_request *request,
     ide_provider_sink sink,void *arg)
 {
-    return chat_with_options(ctx,(libai_ollama_generation_options){0},(libai_sampling_options){0},LIBAI_RESPONSE_TEXT,request,sink,arg);
+    return chat_with_options(ctx,(libai_ollama_generation_options){0},(libai_sampling_options){0},LIBAI_RESPONSE_TEXT,(libai_stop_sequences){0},request,sink,arg);
 }
 static ide_provider_result generation_models(void *ctx,const ide_provider_request *request,
     ide_provider_sink sink,void *arg)
@@ -217,7 +218,7 @@ static ide_provider_result generation_chat(void *ctx,const ide_provider_request 
 {
     const libai_ollama_generation_config *cfg=ctx;
     if (!cfg) return IDE_PROVIDER_INVALID;
-    return chat_with_options(&cfg->transport,cfg->generation,(libai_sampling_options){0},LIBAI_RESPONSE_TEXT,request,sink,arg);
+    return chat_with_options(&cfg->transport,cfg->generation,(libai_sampling_options){0},LIBAI_RESPONSE_TEXT,(libai_stop_sequences){0},request,sink,arg);
 }
 ide_provider ide_ollama_provider(ide_ollama_config *cfg)
 {
@@ -239,7 +240,7 @@ static ide_provider_result sampling_chat(void *ctx,const ide_provider_request *r
 {
     const libai_ollama_sampling_config *cfg=ctx;
     if(!cfg) return IDE_PROVIDER_INVALID;
-    return chat_with_options(&cfg->transport,cfg->generation,cfg->sampling,LIBAI_RESPONSE_TEXT,request,sink,arg);
+    return chat_with_options(&cfg->transport,cfg->generation,cfg->sampling,LIBAI_RESPONSE_TEXT,(libai_stop_sequences){0},request,sink,arg);
 }
 ide_provider libai_ollama_provider_sampling(libai_ollama_sampling_config *cfg)
 {
@@ -257,11 +258,30 @@ static ide_provider_result format_chat(void *ctx,const ide_provider_request *req
 {
     const libai_ollama_format_config *cfg=ctx;
     if(!cfg) return IDE_PROVIDER_INVALID;
-    return chat_with_options(&cfg->transport,cfg->generation,cfg->sampling,cfg->format,request,sink,arg);
+    return chat_with_options(&cfg->transport,cfg->generation,cfg->sampling,cfg->format,(libai_stop_sequences){0},request,sink,arg);
 }
 ide_provider libai_ollama_provider_format(libai_ollama_format_config *cfg)
 {
     return (ide_provider){cfg,format_models,format_chat,format_chat};
+}
+
+static ide_provider_result stop_models(void *ctx,const ide_provider_request *request,
+    ide_provider_sink sink,void *arg)
+{
+    libai_ollama_stop_config *cfg=ctx;
+    return models(cfg? &cfg->base.transport:NULL,request,sink,arg);
+}
+static ide_provider_result stop_chat(void *ctx,const ide_provider_request *request,
+    ide_provider_sink sink,void *arg)
+{
+    const libai_ollama_stop_config *cfg=ctx;
+    if(!cfg) return IDE_PROVIDER_INVALID;
+    return chat_with_options(&cfg->base.transport,cfg->base.generation,cfg->base.sampling,
+        cfg->base.format,cfg->stop,request,sink,arg);
+}
+ide_provider libai_ollama_provider_stop(libai_ollama_stop_config *cfg)
+{
+    return (ide_provider){cfg,stop_models,stop_chat,stop_chat};
 }
 
 /* Use the ordinary serializer's UTF-8 validation without writing JSON.

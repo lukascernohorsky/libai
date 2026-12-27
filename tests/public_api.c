@@ -17,7 +17,7 @@
     LIBAI_HAVE_CONTEXT_SESSION_COMPLETION != 1 || LIBAI_HAVE_CONTEXT_CALIBRATION != 1 || \
     LIBAI_HAVE_CONTEXT_PROMPT_SIZE != 1 || LIBAI_HAVE_USAGE_SUMMARY != 1 || \
     LIBAI_HAVE_USAGE_SUMMARY_MERGE != 1 || LIBAI_HAVE_OLLAMA_GENERATION_OPTIONS != 1 || \
-    LIBAI_HAVE_OLLAMA_RUNTIME_CONTEXT != 1 || LIBAI_HAVE_OLLAMA_MODEL_CONTEXT != 1 || LIBAI_HAVE_TEXT_METADATA_FRAMES != 1 || LIBAI_HAVE_SAMPLING_OPTIONS != 1 || LIBAI_HAVE_JSON_OBJECT_RESPONSE != 1 || LIBAI_HAVE_LLAMA_GENERATION_OPTIONS != 1 || LIBAI_HAVE_LLAMA_MODELS_DECODE != 1 || \
+    LIBAI_HAVE_OLLAMA_RUNTIME_CONTEXT != 1 || LIBAI_HAVE_OLLAMA_MODEL_CONTEXT != 1 || LIBAI_HAVE_TEXT_METADATA_FRAMES != 1 || LIBAI_HAVE_SAMPLING_OPTIONS != 1 || LIBAI_HAVE_JSON_OBJECT_RESPONSE != 1 || LIBAI_HAVE_STOP_SEQUENCES != 1 || LIBAI_HAVE_LLAMA_GENERATION_OPTIONS != 1 || LIBAI_HAVE_LLAMA_MODELS_DECODE != 1 || \
     LIBAI_HAVE_MODEL_LIST != 1 || LIBAI_HAVE_MODEL_LIST_MEASURE != 1 || \
     LIBAI_HAVE_MODEL_LIST_COPY_ID != 1 || LIBAI_HAVE_MODEL_LIST_SEARCH != 1 || \
     LIBAI_HAVE_MODEL_LIST_FILTER_ROWS != 1 || LIBAI_HAVE_MODEL_LIST_FILTER_INDEX != 1 || \
@@ -157,6 +157,18 @@ int main(void)
         !strstr(json,"\"response_format\":{\"type\":\"json_object\"}") ||
         libai_json_object_validate((ide_provider_text){"{}",2})!=IDE_PROVIDER_OK ||
         libai_json_object_validate((ide_provider_text){"[]",2})!=IDE_PROVIDER_PROTOCOL)
+        return 5;
+    const ide_chat_text stop_item={"END",3};
+    const libai_stop_sequences stop={&stop_item,1};
+    libai_ollama_stop_config ostop={ofmt,stop};
+    libai_llama_stop_config lstop={lfmt,stop};
+    oa=libai_ollama_provider_stop(&ostop);lb=libai_llama_provider_stop(&lstop);
+    if (!libai_stop_sequences_valid(stop) || oa.context!=&ostop || lb.context!=&lstop ||
+        libai_provider_capabilities(&oa)!=all || libai_provider_capabilities(&lb)!=all ||
+        libai_ollama_request_stop(name,&message,1,1,ofmt.generation,sample,ofmt.format,stop,json,sizeof json,&len) ||
+        !strstr(json,"\"stop\":[\"END\"]}") ||
+        libai_llama_request_stop(name,&message,1,0,lfmt.generation,sample,lfmt.format,stop,json,sizeof json,&len) ||
+        !strstr(json,"\"stop\":[\"END\"],\"response_format\""))
         return 5;
     /* Restore the ordinary compatible request for the legacy sizing check. */
     if (libai_llama_request_options(name,&message,1,0,llama.generation,json,sizeof json,&len)) return 5;
