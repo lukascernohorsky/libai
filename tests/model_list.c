@@ -3,6 +3,31 @@
 #include <stdio.h>
 #include <string.h>
 #define CHECK(x) do { if (!(x)) { fprintf(stderr,"line %d: %s\n",__LINE__,#x); return 1; } } while (0)
+static int verify_pages(const libai_model_list *list,ide_provider_text query)
+{
+    size_t full[4],total=0;
+    CHECK(!libai_model_list_filter_indices(list,query,full,4,&total));
+    for (size_t offset=0;offset<=total+2;++offset) {
+        for (size_t capacity=0;capacity<=4;++capacity) {
+            size_t page[5]={SIZE_MAX,SIZE_MAX,SIZE_MAX,SIZE_MAX,SIZE_MAX};
+            size_t written=999,known=999;
+            size_t want=offset<total?total-offset:0;
+            if (want>capacity) want=capacity;
+            CHECK(!libai_model_list_filter_page(list,query,offset,capacity?page:NULL,capacity,&written,&known));
+            CHECK(known==total && written==want);
+            for (size_t i=0;i<written;++i) CHECK(page[i]==full[offset+i]);
+            for (size_t i=written;i<5;++i) CHECK(page[i]==SIZE_MAX);
+            for (size_t i=0;i<written;++i) {
+                size_t visible=SIZE_MAX;
+                CHECK(libai_model_list_mapped_row(list,page,written,page[i],&visible)==1 && visible==i);
+            }
+        }
+    }
+    size_t page=SIZE_MAX,written=999,known=999;
+    CHECK(!libai_model_list_filter_page(list,query,SIZE_MAX,&page,1,&written,&known) && !written && known==total && page==SIZE_MAX);
+    return 0;
+}
+
 int main(void)
 {
     char storage[128];
@@ -12,6 +37,10 @@ int main(void)
     const char *names[]={"local:latest","local/\xc4\x8d" "esk\xc3\xbd:q4","local:latest"};
     CHECK(ide_ollama_tags_decode(ollama,sizeof ollama-1,libai_model_list_sink,&list)==IDE_PROVIDER_OK);
     CHECK(list.count==3);
+    CHECK(!verify_pages(&list,(ide_provider_text){0}));
+    CHECK(!verify_pages(&list,(ide_provider_text){"local",5}));
+    CHECK(!verify_pages(&list,(ide_provider_text){"\xc4\x8d",2}));
+    CHECK(!verify_pages(&list,(ide_provider_text){"LOCAL",5}));
     size_t bytes=0;
     for (size_t i=0;i<3;++i) {
         ide_provider_text view;
@@ -141,6 +170,16 @@ int main(void)
     CHECK(!libai_model_list_reset(&list));
     const char sorting[]="{\"data\":[{\"id\":\"abc\"},{\"id\":\"ab\"},{\"id\":\"ABC\"},{\"id\":\"ab\"}]}";
     CHECK(libai_llama_models_decode(sorting,sizeof sorting-1,libai_model_list_sink,&list)==IDE_PROVIDER_OK);
+    CHECK(!verify_pages(&list,(ide_provider_text){0}));
+    CHECK(!verify_pages(&list,(ide_provider_text){"ab",2}));
+    CHECK(!verify_pages(&list,(ide_provider_text){"AB",2}));
+    size_t page_index=SIZE_MAX,page_written=9,page_total=9;
+    CHECK(libai_model_list_filter_page(NULL,(ide_provider_text){0},0,&page_index,1,&page_written,&page_total)==-1 && !page_written && !page_total && page_index==SIZE_MAX);
+    CHECK(libai_model_list_filter_page(&list,(ide_provider_text){NULL,1},0,&page_index,1,&page_written,&page_total)==-1 && !page_written && !page_total && page_index==SIZE_MAX);
+    CHECK(libai_model_list_filter_page(&list,(ide_provider_text){0},0,NULL,1,&page_written,&page_total)==-1 && !page_written && !page_total);
+    CHECK(libai_model_list_filter_page(&list,(ide_provider_text){0},0,&page_index,1,&page_written,&page_written)==-1 && page_index==SIZE_MAX);
+    CHECK(libai_model_list_filter_page(&list,(ide_provider_text){0},0,&page_index,1,NULL,&page_total)==-1);
+    CHECK(libai_model_list_filter_page(&list,(ide_provider_text){0},0,&page_index,1,&page_written,NULL)==-1);
     CHECK(!libai_model_list_sorted_indices(&list,(ide_provider_text){0},mapped,4,&mapping_count) &&
         mapping_count==4 && mapped[0]==2 && mapped[1]==1 && mapped[2]==3 && mapped[3]==0);
     CHECK(libai_model_list_mapped_row(&list,mapped,mapping_count,3,&visible)==1 && visible==2);
@@ -200,6 +239,7 @@ int main(void)
     const char empty[]="{\"data\":[]}";
     CHECK(libai_llama_models_decode(empty,sizeof empty-1,libai_model_list_sink,&list)==IDE_PROVIDER_OK);
     CHECK(!list.count && !list.text_used);
+    CHECK(!verify_pages(&list,(ide_provider_text){0}));
     CHECK(!libai_model_list_filter_indices(&list,(ide_provider_text){0},NULL,0,&mapping_count) && !mapping_count);
     CHECK(libai_model_list_filter_index(&list,(ide_provider_text){0},0,&visible)==-1 && visible==SIZE_MAX);
     CHECK(!libai_model_list_filter_count(&list,(ide_provider_text){0},&rows) && !rows);

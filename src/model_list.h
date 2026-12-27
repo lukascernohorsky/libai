@@ -322,6 +322,35 @@ static inline int libai_model_list_filter_indices(const libai_model_list *list,
     return result;
 }
 
+#define LIBAI_HAVE_MODEL_LIST_FILTER_PAGE 1
+/* Build at most capacity visible rows starting at the filtered offset.
+ * Unlike filter_indices, a short buffer is intentional and total still
+ * counts every matching row. Each entry is an original advertised index;
+ * duplicates and provider order are preserved. Empty or out-of-range
+ * pages succeed with written=0. NULL indices is allowed with capacity=0.
+ * Return 0 on success, -1 for invalid arguments. Count outputs must be
+ * distinct and all buffers disjoint; list/query must stay unchanged. */
+static inline int libai_model_list_filter_page(const libai_model_list *list,
+    ide_provider_text query,size_t offset,size_t *indices,size_t capacity,
+    size_t *written,size_t *total)
+{
+    if (!written || !total || written==total) return -1;
+    *written=0;
+    *total=0;
+    if ((!indices && capacity) || libai_model_list_filter_count(list,query,total)) return -1;
+    if (!capacity || offset>=*total) return 0;
+    size_t wanted=*total-offset;
+    if (wanted>capacity) wanted=capacity;
+    size_t start=0,match,n=0;
+    while (libai_model_list_search(list,query,start,&match)==1) {
+        start=match+1;
+        if (offset) { --offset; continue; }
+        indices[n++]=match;
+        if (n==wanted) { *written=n; return 0; }
+    }
+    return -1;
+}
+
 #define LIBAI_HAVE_MODEL_LIST_SORTED_INDICES 1
 /* Build a filtered map sorted by exact ID bytes in ascending order, with
  * shorter prefixes first and duplicate IDs in provider order. For typical

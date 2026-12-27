@@ -580,6 +580,16 @@ array unchanged; -1 denotes invalid arguments. Rebuild the map when the
 query or model list changes.
 This avoids repeated scans of the filtered list when rendering all rows.
 
+Large pickers can instead use `libai_model_list_filter_page()` (feature
+macro `LIBAI_HAVE_MODEL_LIST_FILTER_PAGE`) with a bounded caller-owned
+map. Its offset is a zero-based **filtered** row, not an advertised index.
+For example, request offset 100 and capacity 50; the function returns
+up to 50 original advertised indices, the number written, and the total
+matching row count, without allocating a full map. An empty/out-of-range
+page or zero capacity succeeds with zero rows. The order and duplicates
+remain unchanged; a page map can be passed to the existing mapped-row
+helpers. Rebuild after the query or model list changes.
+
 For a small picker with optional alphabetical presentation,
 `libai_model_list_sorted_indices()` builds the same map ordered by exact
 ID bytes, shorter prefixes first and duplicates in original order.
