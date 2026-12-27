@@ -57,6 +57,11 @@ int main(int argc,char **argv)
         CHECK(err.code==expected[i] && err.http_status==(i==6?500:0));
         CHECK(s.done==(i==0) && s.count==counts[i]);
     }
+    /* A provider gateway may emit a single UTF-8 BOM before its first SSE
+     * field; do not silently lose that first content chunk. */
+    snprintf(url,sizeof url,"%s/llama-bom",argv[1]);
+    s=(state){0};
+    CHECK(ide_provider_execute(&p,&q,sink,&s)==IDE_PROVIDER_OK && s.count==2 && s.done);
     /* Compatible providers may report usage across the completion and a later
      * usage-only chunk. Omitted fields retain the latest measured value. */
     const char *usage_cases[]={"output","input","both"};

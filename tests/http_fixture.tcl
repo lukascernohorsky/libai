@@ -59,7 +59,11 @@ proc request {ch} {
             set chunk {{"choices":[{"index":0,"delta":{"content":"a\u0000b"},"finish_reason":null}]}}
             set tail {{"choices":[{"index":0,"delta":{"content":"c"},"finish_reason":"stop"}]}}
             set body "data: $chunk\r\n\r\n"
-            if {[string match "POST /llama-ok *" $buffers($ch)]} {
+            if {[string match "POST /llama-ok *" $buffers($ch)] ||
+                [string match "POST /llama-bom *" $buffers($ch)]} {
+                if {[string match "POST /llama-bom *" $buffers($ch)]} {
+                    set body "[binary format H* efbbbf]$body"
+                }
                 append body "data: $tail\n\ndata: \[DONE\]\n\n"
             } elseif {[string match "POST /llama-missing *" $buffers($ch)]} {
                 append body "data: $tail\n\n"

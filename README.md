@@ -720,3 +720,14 @@ must not refer to spare storage. All output storage must be disjoint;
 the caller must retain independent prior ID bytes if it needs the ID beyond
 a changed refresh. No provider request, allocation or whole row map is
 performed by this helper.
+
+### UTF-8 streaming compatibility
+
+The bounded SSE decoder accepts a single optional UTF-8 byte-order mark at
+the very beginning of the response, even across arbitrary HTTP chunks.
+The mark is included in the existing total byte limit but not in an event
+or its line payload. Later marks are not stripped; the normal field/data
+semantics, exact completion marker and truncation checks still apply. The
+public framing state layout and provider APIs are unchanged. Regressions
+exercise every split and byte-at-a-time delivery plus the actual llama.cpp
+provider through the isolated loopback HTTP fixture.

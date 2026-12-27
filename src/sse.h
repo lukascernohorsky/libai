@@ -9,7 +9,8 @@ typedef struct {
     size_t line_cap,event_cap,line_len,event_len,total;
     int data_seen,skip_lf,done,failed,finished;
 } ide_sse;
-/* Bounded text SSE subset: LF/CRLF/CR, data fields, comments, other
+/* Bounded UTF-8 text SSE subset: optional single leading BOM (counted in
+ * total bytes), LF/CRLF/CR, data fields, comments, other
  * fields ignored. Dispatch on blank line, join data lines with LF.
  * Exactly one [DONE] event required; no data events after it.
  * Buffers caller-owned and disjoint. No allocations or callback on DONE. */
