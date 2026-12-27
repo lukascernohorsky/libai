@@ -612,6 +612,19 @@ and leaves the supplied map unchanged. Duplicate IDs remain distinct;
 selection continues to use exact advertised IDs. The original filter
 and sorted-map APIs are equivalent to flags 0.
 
+For a paginated picker, `LIBAI_HAVE_MODEL_LIST_QUERY_NAVIGATION` exposes
+`libai_model_list_query_row()` and `libai_model_list_query_index()` to
+translate between a global filtered row and original provider index
+without allocating a complete map. Use
+`libai_model_list_query_select()`
+(`LIBAI_HAVE_MODEL_LIST_QUERY_SELECTION`) to restore an exact prior ID
+among visible rows and get its global row for scrolling to the right
+page. It picks the first duplicate, does not fold the selected ID,
+and falls back to the first visible model only when explicitly asked.
+No selection means both indices are SIZE_MAX. Invalid input is rejected
+before publishing a selection. The caller retains the original ID bytes
+across refreshes and must rebuild views after the list or query changes.
+
 For a small picker with optional alphabetical presentation,
 `libai_model_list_sorted_indices()` builds the same map ordered by exact
 ID bytes, shorter prefixes first and duplicates in original order.

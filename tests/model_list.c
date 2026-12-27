@@ -38,6 +38,33 @@ static int verify_query_case(const libai_model_list *list,ide_provider_text quer
         start=match+1;
     }
     CHECK(libai_model_list_query_search(list,query,start,flags,&match)==0 && match==SIZE_MAX);
+    for (size_t row=0;row<=count+1;++row) {
+        size_t index=9;
+        CHECK(libai_model_list_query_row(list,query,flags,row,&index)==(row<count?1:0));
+        CHECK(index==(row<count?expected[row]:SIZE_MAX));
+    }
+    for (size_t index=0;index<list->count;++index) {
+        size_t row=9,wanted=SIZE_MAX;
+        for (size_t i=0;i<count;++i) if (expected[i]==index) wanted=i;
+        CHECK(libai_model_list_query_index(list,query,flags,index,&row)==(wanted==SIZE_MAX?0:1));
+        CHECK(row==wanted);
+    }
+    /* Compare allocation-free selection to the independently expected map.
+     * Exercise every advertised ID (including duplicates and hidden IDs),
+     * no prior selection, and a differently cased absent ID. */
+    for (size_t index=0;index<list->count+2;++index) {
+        ide_provider_text prior={0};
+        if (index<list->count) CHECK(!libai_model_list_get(list,index,&prior));
+        else if (index==list->count) prior=(ide_provider_text){"ALPHA:latest",12};
+        for (int fallback=0;fallback<=1;++fallback) {
+            libai_model_selection a,b;
+            size_t ar=9,br=9;
+            CHECK(!libai_model_list_query_select(list,query,flags,prior,fallback,&a,&ar));
+            CHECK(!libai_model_list_select_mapped(list,expected,count,prior,fallback,&b,&br));
+            CHECK(a.kind==b.kind && a.index==b.index && ar==br);
+            CHECK(a.id.data==b.id.data && a.id.len==b.id.len);
+        }
+    }
     size_t counted=999;
     CHECK(!libai_model_list_query_count(list,query,flags,&counted) && counted==count);
     size_t sorted[6];
@@ -103,6 +130,14 @@ static int verify_query_modes(void)
     CHECK(libai_model_list_query_search(&list,q,2,ic|pr,&match)==1 && match==2);
     CHECK(libai_model_list_query_search(&list,q,7,ic,&match)==-1 && match==SIZE_MAX);
     CHECK(libai_model_list_query_search(&list,q,0,4u,&match)==-1 && match==SIZE_MAX);
+    size_t nav=9;
+    libai_model_selection pick;
+    CHECK(libai_model_list_query_row(&list,q,4u,0,&nav)==-1 && nav==SIZE_MAX);
+    CHECK(libai_model_list_query_index(&list,q,ic,list.count,&nav)==-1 && nav==SIZE_MAX);
+    CHECK(libai_model_list_query_select(&list,q,4u,(ide_provider_text){0},1,&pick,&nav)==-1 &&
+        nav==SIZE_MAX && pick.kind==LIBAI_MODEL_SELECTION_NONE && pick.index==SIZE_MAX);
+    CHECK(libai_model_list_query_select(&list,q,ic,(ide_provider_text){NULL,1},1,&pick,&nav)==-1 &&
+        nav==SIZE_MAX && pick.kind==LIBAI_MODEL_SELECTION_NONE);
     CHECK(libai_model_list_query_search(&list,(ide_provider_text){NULL,1},0,ic,&match)==-1 && match==SIZE_MAX);
     CHECK(libai_model_list_query_page(&list,q,4u,0,&one,1,&written,&total)==-1 &&
         !written && !total && one==SIZE_MAX);
@@ -120,6 +155,8 @@ static int verify_query_modes(void)
     entries[5].offset=SIZE_MAX;
     CHECK(libai_model_list_get(&list,5,&view)==-1 && !view.data && !view.len);
     CHECK(libai_model_list_query_indices(&list,q,ic,map,6,&total)==-1 && total==0);
+    CHECK(libai_model_list_query_select(&list,q,ic,(ide_provider_text){"Alpha:latest",12},
+        1,&pick,&nav)==-1 && !pick.id.data && pick.kind==LIBAI_MODEL_SELECTION_NONE && nav==SIZE_MAX);
     for (size_t i=0;i<6;++i) CHECK(map[i]==SIZE_MAX);
     entries[5]=saved; entries[5].length=SIZE_MAX;
     CHECK(libai_model_list_get(&list,5,&view)==-1);

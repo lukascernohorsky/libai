@@ -17,7 +17,7 @@
     LIBAI_HAVE_MODEL_LIST != 1 || LIBAI_HAVE_MODEL_LIST_MEASURE != 1 || \
     LIBAI_HAVE_MODEL_LIST_COPY_ID != 1 || LIBAI_HAVE_MODEL_LIST_SEARCH != 1 || \
     LIBAI_HAVE_MODEL_LIST_FILTER_ROWS != 1 || LIBAI_HAVE_MODEL_LIST_FILTER_INDEX != 1 || \
-    LIBAI_HAVE_MODEL_LIST_FILTER_INDICES != 1 || LIBAI_HAVE_MODEL_LIST_FILTER_PAGE != 1 || LIBAI_HAVE_MODEL_LIST_QUERY != 1 || LIBAI_HAVE_MODEL_LIST_QUERY_MAP != 1 || LIBAI_HAVE_MODEL_LIST_SORTED_INDICES != 1 || \
+    LIBAI_HAVE_MODEL_LIST_FILTER_INDICES != 1 || LIBAI_HAVE_MODEL_LIST_FILTER_PAGE != 1 || LIBAI_HAVE_MODEL_LIST_QUERY != 1 || LIBAI_HAVE_MODEL_LIST_QUERY_MAP != 1 || LIBAI_HAVE_MODEL_LIST_QUERY_NAVIGATION != 1 || LIBAI_HAVE_MODEL_LIST_QUERY_SELECTION != 1 || LIBAI_HAVE_MODEL_LIST_SORTED_INDICES != 1 || \
     LIBAI_HAVE_MODEL_LIST_MAPPED_ROW != 1 || LIBAI_HAVE_MODEL_LIST_SELECTION != 1 || \
     LIBAI_HAVE_MODEL_LIST_MAPPED_SELECTION != 1 || LIBAI_HAVE_MODEL_LIST_UNIQUE_MAP != 1 || \
     LIBAI_HAVE_MODEL_LIST_REFRESH != 1 || \
@@ -156,6 +156,13 @@ int main(void)
     if (libai_model_list_query_sorted_indices(&model_list,(ide_provider_text){"LOC",3},
         LIBAI_MODEL_QUERY_ASCII_ICASE | LIBAI_MODEL_QUERY_PREFIX,mapping,1,&mapping_count) ||
         mapping_count!=1 || mapping[0]!=0) return 26;
+    if (libai_model_list_query_row(&model_list,(ide_provider_text){"LOC",3},
+        LIBAI_MODEL_QUERY_ASCII_ICASE,0,&row)!=1 || row!=0 ||
+        libai_model_list_query_index(&model_list,(ide_provider_text){"LOC",3},
+        LIBAI_MODEL_QUERY_ASCII_ICASE,0,&row)!=1 || row!=0) return 27;
+    if (libai_model_list_query_select(&model_list,(ide_provider_text){"LOC",3},
+        LIBAI_MODEL_QUERY_ASCII_ICASE,(ide_provider_text){"local",5},0,&selected,&row) ||
+        selected.kind!=LIBAI_MODEL_SELECTION_EXACT || selected.index!=0 || row!=0) return 28;
     if (libai_model_list_sorted_indices(&model_list,(ide_provider_text){0},mapping,1,&mapping_count) ||
         mapping_count!=1 || mapping[0]!=0) return 14;
     if (libai_model_list_mapped_row(&model_list,mapping,mapping_count,0,&row)!=1 || row!=0) return 15;

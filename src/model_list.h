@@ -299,19 +299,25 @@ static inline int libai_model_list_filter_count(const libai_model_list *list,
 /* Translate a zero-based visible row into the original advertised index.
  * Return 1 when present, 0 when beyond the filtered rows or -1 on invalid
  * input; index is SIZE_MAX unless found. No selection is changed. */
-static inline int libai_model_list_filter_row(const libai_model_list *list,
-    ide_provider_text query,size_t row,size_t *index)
+#define LIBAI_HAVE_MODEL_LIST_QUERY_NAVIGATION 1
+static inline int libai_model_list_query_row(const libai_model_list *list,
+    ide_provider_text query,unsigned flags,size_t row,size_t *index)
 {
     if (!index) return -1;
     *index=SIZE_MAX;
     size_t start=0,match;
     int result;
-    while ((result=libai_model_list_search(list,query,start,&match))==1) {
+    while ((result=libai_model_list_query_search(list,query,start,flags,&match))==1) {
         if (!row) { *index=match; return 1; }
         --row;
         start=match+1;
     }
     return result;
+}
+static inline int libai_model_list_filter_row(const libai_model_list *list,
+    ide_provider_text query,size_t row,size_t *index)
+{
+    return libai_model_list_query_row(list,query,0,row,index);
 }
 
 #define LIBAI_HAVE_MODEL_LIST_FILTER_INDEX 1
@@ -319,21 +325,26 @@ static inline int libai_model_list_filter_row(const libai_model_list *list,
  * index outside the list is invalid; a valid but hidden index returns 0.
  * Return 1 when visible or -1 on invalid input. row is SIZE_MAX unless
  * found. This inverse mapping preserves duplicate rows and selection. */
-static inline int libai_model_list_filter_index(const libai_model_list *list,
-    ide_provider_text query,size_t index,size_t *row)
+static inline int libai_model_list_query_index(const libai_model_list *list,
+    ide_provider_text query,unsigned flags,size_t index,size_t *row)
 {
     if (!row) return -1;
     *row=SIZE_MAX;
     if (!list || index>=list->count) return -1;
     size_t start=0,match,visible=0;
     int result;
-    while ((result=libai_model_list_search(list,query,start,&match))==1) {
+    while ((result=libai_model_list_query_search(list,query,start,flags,&match))==1) {
         if (match==index) { *row=visible; return 1; }
         if (match>index) return 0;
         ++visible;
         start=match+1;
     }
     return result;
+}
+static inline int libai_model_list_filter_index(const libai_model_list *list,
+    ide_provider_text query,size_t index,size_t *row)
+{
+    return libai_model_list_query_index(list,query,0,index,row);
 }
 
 #define LIBAI_HAVE_MODEL_LIST_FILTER_INDICES 1
@@ -503,6 +514,48 @@ static inline int libai_model_list_select(const libai_model_list *list,
         LIBAI_MODEL_SELECTION_FIRST,index,id};
     return 0;
 }
+#define LIBAI_HAVE_MODEL_LIST_QUERY_SELECTION 1
+/* Restore an exact, case-sensitive ID among query-visible rows in provider
+ * order without allocating a row map. Optional fallback means first
+ * visible row, never first hidden advertised model. Row numbering is
+ * global within the filtered results, not relative to a page. An invalid
+ * list/query/previous ID leaves a cleared selection and SIZE_MAX row.
+ * The first duplicate wins. Query modes never change exact ID selection.
+ * Both output objects must be distinct from the caller-owned input.
+ */
+static inline int libai_model_list_query_select(const libai_model_list *list,
+    ide_provider_text query,unsigned flags,ide_provider_text previous,int select_first,
+    libai_model_selection *out,size_t *row)
+{
+    if (!out || !row) return -1;
+    *out=(libai_model_selection){LIBAI_MODEL_SELECTION_NONE,SIZE_MAX,{0}};
+    *row=SIZE_MAX;
+    if (!list || (!previous.data && previous.len)) return -1;
+    size_t start=0,match,visible=0,chosen_row=SIZE_MAX;
+    libai_model_selection chosen={LIBAI_MODEL_SELECTION_NONE,SIZE_MAX,{0}};
+    int result;
+    while ((result=libai_model_list_query_search(list,query,start,flags,&match))==1) {
+        ide_provider_text candidate;
+        if (libai_model_list_get(list,match,&candidate)) return -1;
+        if (chosen.kind==LIBAI_MODEL_SELECTION_NONE && select_first) {
+            chosen=(libai_model_selection){LIBAI_MODEL_SELECTION_FIRST,match,candidate};
+            chosen_row=visible;
+        }
+        if (chosen.kind!=LIBAI_MODEL_SELECTION_EXACT && previous.len &&
+            candidate.len==previous.len &&
+            !memcmp(candidate.data,previous.data,previous.len)) {
+            chosen=(libai_model_selection){LIBAI_MODEL_SELECTION_EXACT,match,candidate};
+            chosen_row=visible;
+        }
+        ++visible;
+        start=match+1;
+    }
+    if (result<0) return -1;
+    *out=chosen;
+    *row=chosen_row;
+    return 0;
+}
+
 #define LIBAI_HAVE_MODEL_LIST_MAPPED_SELECTION 1
 /* Restore an exact ID among visible rows, optionally choosing the first
  * visible model when absent. Duplicate IDs select the first mapped row.
