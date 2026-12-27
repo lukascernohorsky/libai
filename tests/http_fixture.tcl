@@ -122,6 +122,102 @@ proc sampling_response {provider scenario payload} {
     }
     return [list "200 OK" $body]
 }
+# Strict JSON-object response fixtures are only inert strings; no actions
+# or server-side interpretation. Assert exact request bytes in every case.
+proc format_quote {s} {
+    return "\"[string map [list "\\" "\\\\" "\"" "\\\"" "\n" "\\n" "\r" "\\r" "\t" "\\t"] $s]\""
+}
+proc format_response {provider scenario payload} {
+    set stream [string match "stream-*" $scenario]
+    set name [string range $scenario [expr {$stream?7:5}] end]
+    set expected [format "\{\"model\":\"abc\",\"messages\":\[\{\"role\":\"user\",\"content\":\"hi\"\}\],\"stream\":%s" [expr {$stream?"true":"false"}]]
+    if {$provider eq "ollama"} {
+        append expected {,"options":{"num_ctx":32768,"num_predict":4096,"temperature":0.000,"seed":0}}
+        if {$name ne "text"} {append expected {,"format":"json"}}
+    } elseif {$provider eq "llama"} {
+        append expected {,"max_tokens":4096,"temperature":0.000,"seed":0}
+        if {$name ne "text"} {append expected {,"response_format":{"type":"json_object"}}}
+        if {$stream} {append expected {,"stream_options":{"include_usage":true}}}
+    } else {return [list "400 Bad Request" {}]}
+    append expected "\}"
+    if {$payload ne $expected} {return [list "400 Bad Request" {}]}
+    if {$name eq "rejected"} {return [list "422 Unprocessable Entity" {}]}
+    # The valid object includes whitespace and a literal inner JSON escape.
+    set text " [format %c 123]\"answer\":\"caf\\u00e9\",\"n\":1[format %c 125]\n"
+    set reason stop
+    switch -- $name {
+        ok - incomplete - after - late-error - missing-done - remote - tool {}
+        empty-object {set text "\{\}"}
+        plain {set text "ready"}
+        array {set text {[]}}
+        duplicate {set text {{"a":1,"\u0061":2}}}
+        nested-duplicate {set text {{"x":{"a":0,"a":1}}}}
+        trailing {append text "ignored"}
+        empty {set text {}}
+        fenced {set text "```json\n$text```"}
+        malformed {set text "\{"}
+        token-limit {set text "\{\"a\":\[[string repeat {0,} 1022]0\]\}"}
+        depth-limit {set text "\{\"a\":[string repeat "\[" 35]0[string repeat "\]" 35]\}"}
+        length {set reason length}
+        text {set text ready}
+        default {return [list "400 Bad Request" {}]}
+    }
+    # Split the valid object inside its escaped string, not on token boundaries.
+    set split [expr {$name eq "text"?2:17}]
+    set first [format_quote [string range $text 0 [expr {$split-1}]]]
+    set second [format_quote [string range $text $split end]]
+    set full [format_quote $text]
+    if {$provider eq "ollama"} {
+        set head {{"message":{"thinking":"not-output"},"done":false}}
+        set mid [format {{"message":{"content":%s},"done":false}} $first]
+        set complete [format {{"message":{"content":%s},"done":false}} $full]
+        set finish [format {{"message":{"content":%s},"done":true,"done_reason":"%s","prompt_eval_count":42,"eval_count":7}} $second $reason]
+        set final [format {{"message":{"content":%s,"thinking":"not-output"},"done":true,"done_reason":"%s","prompt_eval_count":42,"eval_count":7}} $full $reason]
+        set error {{"error":"fixture rejected"}}
+        set tool {{"message":{"content":"{}","tool_calls":[{}]},"done":true}}
+        if {!$stream} {
+            set body $final
+            if {$name eq "remote"} {set body $error}
+            if {$name eq "tool"} {set body $tool}
+        } else {
+            # Empty chunks are legal; metadata-only head is independent.
+            set body "$head\n$mid\n$finish\n"
+            switch -- $name {
+                incomplete {set body "$head\n$complete\n"}
+                after {append body "$head\n"}
+                late-error {set body "$complete\n$error\n"}
+                remote {set body "$error\n"}
+                tool {set body "$tool\n"}
+            }
+        }
+    } else {
+        set head {{"choices":[{"index":0,"delta":{"reasoning_content":"not-output"},"finish_reason":null}]}}
+        set mid [format {{"choices":[{"index":0,"delta":{"content":%s},"finish_reason":null}]}} $first]
+        set complete [format {{"choices":[{"index":0,"delta":{"content":%s},"finish_reason":null}]}} $full]
+        set finish [format {{"choices":[{"index":0,"delta":{"content":%s},"finish_reason":"%s"}]}} $second $reason]
+        set final [format {{"choices":[{"index":0,"message":{"role":"assistant","content":%s,"reasoning_content":"not-output"},"finish_reason":"%s"}],"usage":{"prompt_tokens":42,"completion_tokens":7}}} $full $reason]
+        set usage {{"choices":[],"usage":{"prompt_tokens":42,"completion_tokens":7}}}
+        set error {{"error":{"message":"fixture rejected"}}}
+        set tool {{"choices":[{"index":0,"delta":{"content":"{}","tool_calls":[{}]},"finish_reason":"stop"}]}}
+        set done "data: \[DONE\]\n\n"
+        if {!$stream} {
+            set body $final
+            if {$name eq "remote"} {set body $error}
+            if {$name eq "tool"} {set body {{"choices":[{"index":0,"message":{"role":"assistant","content":"{}","tool_calls":[{}]},"finish_reason":"stop"}]}}}
+        } else {
+            set body "data: $head\n\ndata: $mid\n\ndata: $finish\n\ndata: $usage\n\n$done"
+            switch -- $name {
+                incomplete {set body "data: $head\n\ndata: $complete\n\n"}
+                after {set body "data: $mid\n\ndata: $finish\n\ndata: $head\n\n$done"}
+                missing-done {set body "data: $mid\n\ndata: $finish\n\ndata: $usage\n\n"}
+                late-error {set body "data: $complete\n\ndata: $error\n\n$done"}
+                remote {set body "data: $error\n\n$done"}
+                tool {set body "data: $tool\n\n$done"}
+            }
+        }
+    }
+    return [list "200 OK" $body]
+}
 proc request {ch} {
     global buffers
     append buffers($ch) [read $ch]
@@ -129,7 +225,20 @@ proc request {ch} {
     if {$end < 0 && ![eof $ch]} {return}
     if {[regexp -nocase {Content-Length: ([0-9]+)} $buffers($ch) -> n] &&
         [string length $buffers($ch)] < $end+4+$n && ![eof $ch]} {return}
-    if {[regexp {^POST /sampling-(ollama|llama)-([a-z-]+) HTTP/} $buffers($ch) -> provider scenario]} {
+    if {[regexp {^POST /format-(ollama|llama)-([a-z-]+) HTTP/} $buffers($ch) -> provider scenario]} {
+        set payload [string range $buffers($ch) [expr {$end+4}] end]
+        lassign [format_response $provider $scenario $payload] status body
+        set header "HTTP/1.1 $status\r\nContent-Length: [string length $body]\r\nConnection: close\r\n\r\n"
+        if {$status eq "200 OK" && $scenario in {stream-ok stream-late-error}} {
+            set cut [expr {[string length $body]/2}]
+            puts -nonewline $ch "$header[string range $body 0 $cut]"
+            fileevent $ch readable {}
+            unset buffers($ch)
+            after 10 [list slow_finish $ch [string range $body [expr {$cut+1}] end]]
+            return
+        }
+        puts -nonewline $ch "$header$body"
+    } elseif {[regexp {^POST /sampling-(ollama|llama)-([a-z-]+) HTTP/} $buffers($ch) -> provider scenario]} {
         set payload [string range $buffers($ch) [expr {$end+4}] end]
         lassign [sampling_response $provider $scenario $payload] status body
         puts -nonewline $ch "HTTP/1.1 $status\r\nContent-Length: [string length $body]\r\nConnection: close\r\n\r\n$body"

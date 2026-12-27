@@ -3,6 +3,7 @@
 #define IDE_CHAT_REQUEST_H
 #include <stddef.h>
 #include "sampling_options.h"
+#include "response_format.h"
 typedef struct { const char *data; size_t len; } ide_chat_text;
 typedef enum { IDE_CHAT_SYSTEM, IDE_CHAT_USER, IDE_CHAT_ASSISTANT } ide_chat_role;
 typedef struct { ide_chat_role role; ide_chat_text content; } ide_chat_message;
@@ -31,5 +32,12 @@ int libai_llama_request_options(ide_chat_text, const ide_chat_message *, size_t,
  * NULL/0 sizing and bounds apply; no provider contact. */
 int libai_llama_request_sampling(ide_chat_text,const ide_chat_message *,size_t,
     int,libai_llama_generation_options,libai_sampling_options,char *,size_t,size_t *);
+
+/* Explicit response format with all existing generation/sampling options.
+ * TEXT leaves the request unchanged; JSON_OBJECT requests only an object.
+ * NULL/0 sizing includes format, still capped at 1 MiB. */
+int libai_llama_request_format(ide_chat_text,const ide_chat_message *,size_t,
+    int,libai_llama_generation_options,libai_sampling_options,libai_response_format,
+    char *,size_t,size_t *);
 
 #endif

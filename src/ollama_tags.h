@@ -24,6 +24,16 @@ typedef struct {
  * generation preferences. No validation request, fallback or defaults
  * are sent automatically. Invalid enabled preferences reject chat/stream. */
 ide_provider libai_ollama_provider_sampling(libai_ollama_sampling_config *);
+typedef struct {
+    ide_ollama_config transport;
+    libai_ollama_generation_options generation;
+    libai_sampling_options sampling;
+    libai_response_format format;
+} libai_ollama_format_config;
+/* Borrowed explicit format preferences. JSON_OBJECT validates a complete
+ * object before emitting CONTENT (also in streaming transport); no action
+ * execution, schema inference or fallback. Models remain independent. */
+ide_provider libai_ollama_provider_format(libai_ollama_format_config *);
 
 
 /* Configured local operations, not a check of server availability or

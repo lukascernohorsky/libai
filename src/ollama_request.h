@@ -27,4 +27,11 @@ int libai_ollama_request_options(ide_ollama_text, const ide_ollama_message *,
 int libai_ollama_request_sampling(ide_ollama_text,const ide_ollama_message *,
     size_t,int,libai_ollama_generation_options,libai_sampling_options,char *,size_t,size_t *);
 
+/* Explicit response format with all existing generation/sampling options.
+ * TEXT leaves the request unchanged; JSON_OBJECT requests only an object.
+ * NULL/0 sizing includes format, still capped at 1 MiB. */
+int libai_ollama_request_format(ide_ollama_text,const ide_ollama_message *,size_t,
+    int,libai_ollama_generation_options,libai_sampling_options,libai_response_format,
+    char *,size_t,size_t *);
+
 #endif

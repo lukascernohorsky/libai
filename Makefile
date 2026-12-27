@@ -120,7 +120,7 @@ check:
 	  name=`basename "$$src" .c`; bin="$(BUILD_DIR)/test_$$name"; \
 	  flags=$$($(PKG_CONFIG) --cflags --libs libcurl); \
 	  sh tools/run-with-pkg-flags.sh "$$flags" $(CC) $(CPPFLAGS) $(CFLAGS) -std=c17 -Isrc "$$src" "$(BUILD_DIR)/libai.a" $(LDFLAGS) -UNDEBUG -o "$$bin"; \
-	  case "$$name" in http|ollama_tags|ollama_runtime|ollama_model_context|ollama_chat|ollama_stream|llama_provider|provider_text_metadata|sampling_options) $(TCLSH) tests/http_fixture.tcl "$$bin";; *) "$$bin";; esac; \
+	  case "$$name" in http|ollama_tags|ollama_runtime|ollama_model_context|ollama_chat|ollama_stream|llama_provider|provider_text_metadata|sampling_options|response_format) $(TCLSH) tests/http_fixture.tcl "$$bin";; *) "$$bin";; esac; \
 	  echo "PASS $$name"; \
 	done
 

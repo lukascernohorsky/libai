@@ -887,3 +887,74 @@ skutečně odesílají; nevybrané parametry ponechávají výchozí hodnotu
 serveru. Nulu lze explicitně odeslat, kde je povolena. Seed je požadavek
 na poskytovatele, nikoli záruka shodného výstupu mezi zařízeními či
 verzemi modelu. Původní API a jeho chování se nemění.
+
+### Opt-in JSON-object responses
+
+Applications that need machine-readable **data**, rather than ordinary
+streaming text, can explicitly select `LIBAI_RESPONSE_JSON_OBJECT` when
+`LIBAI_HAVE_JSON_OBJECT_RESPONSE` is available. The additive
+`libai_ollama_provider_format()` and `libai_llama_provider_format()`
+constructors borrow their respective `libai_ollama_format_config` or
+`libai_llama_format_config` (transport, generation limits, sampling options
+and format). For example:
+
+    libai_llama_format_config cfg = {
+        .transport = {.chat_url = configured_url, .timeout_ms = 30000},
+        .generation = {.output_tokens = 4096},
+        .format = LIBAI_RESPONSE_JSON_OBJECT
+    };
+    ide_provider provider = libai_llama_provider_format(&cfg);
+
+An ordinary explicit `ide_provider_execute()` request still supplies the
+model and messages; the caller must instruct the model about the desired
+object contents. The adapter sends Ollama's `format: "json"` or llama.cpp's
+`response_format: {"type":"json_object"}` as specified by their
+[Ollama chat API](https://docs.ollama.com/capabilities/structured-outputs)
+and [llama.cpp server](https://github.com/ggml-org/llama.cpp/blob/master/grammars/README.md).
+The matching `libai_ollama_request_format()` and
+`libai_llama_request_format()` functions preserve exact offline NULL/0
+measurement and the 1 MiB request cap, including the format preference.
+`LIBAI_RESPONSE_TEXT` is zero and preserves the existing wire and event
+semantics exactly; invalid format values fail before inference. Model-list
+operations do not depend on format preferences.
+
+A successful JSON-object completion must contain exactly one complete
+JSON object (surrounding JSON whitespace is allowed), with valid UTF-8,
+syntax, no duplicate decoded member names at any nesting level, and the
+existing 1 MiB and depth-32 limits plus at most 1024 parser tokens. The
+separate `libai_json_object_validate()` helper checks already received
+bytes without provider contact. It returns `PROTOCOL` for malformed,
+wrong-shaped, duplicate-key, too-deep or too-many-token content; byte
+limit and allocation errors remain distinguishable. Whitespace, member
+order, literal escape sequences and all other original valid response
+bytes are preserved; no JSON canonicalization is performed.
+
+Both full and streaming transport validate before delivering **one**
+`IDE_PROVIDER_CONTENT` event containing the object, followed on success
+by `IDE_PROVIDER_DONE`. Even an apparently complete prefix is not
+emitted before the server's real terminal completion. A failed, truncated,
+cancelled, incomplete, duplicate, malformed or unsupported-tool response
+must not yield successful structured data. As with ordinary text,
+consumers must wait for success/DONE before retaining results; a sink
+rejection or cancellation during delivery remains a failed operation.
+The ordinary text mode continues to deliver incremental chunks; callers
+wanting visible progressive output should select text. The usage contract,
+including unknown counts and clearing usage on failure, is unchanged.
+
+A server may not support or honor JSON mode. This is why the library
+validates the completed content independently; it does not retry, strip
+Markdown fences, infer a schema, treat object properties as instructions,
+execute actions, or reinterpret arbitrary prose. A syntactically valid
+object is not proof of application-specific correctness or authority.
+The caller must validate semantic fields and make any decisions separately.
+
+**Česky:** Nový volitelný režim vyžádá JSON objekt prostřednictvím
+nativních rozhraní Ollama a llama.cpp. Knihovna zkontroluje dokončený
+výsledek, zakáže duplicitní klíče a vrátí přesně původní platná data.
+Při streamování v tomto režimu se text shromažďuje až do skutečného
+ukončení odpovědi a předá se jako jediná událost CONTENT, poté DONE.
+Chyba, neúplná odpověď ani neplatný objekt se nepovažují za dokončená
+strukturovaná data. Režim TEXT zůstává výchozí. Obsah objektu není
+příkaz k provedení akce; jeho význam i případná další rozhodnutí jsou
+odpovědností volající aplikace. Není zavedeno žádné automatické provádění
+příkazů, odvozování schématu či opakování požadavku.
