@@ -1134,3 +1134,20 @@ lze uvádět pouze ze součtů párových hodnot a s jejich pokrytím.
 Úplný součet se zveřejní jen při znalosti všech hodnot daného pole.
 Neplatná data a přetečení nemění původní souhrn. Bez změny původního ABI
 či dodatečných požadavků.
+
+For presentation, the header-only `libai_cache_summary_report()` returns
+only the paired token counts, their exact uncached difference and the
+number of paired observations out of all completions. A complete period
+has `complete=1`; measured zero input still has `measured_known=1`
+but `ratio_known=0`. When `ratio_known=1`, display the exact cache
+fraction as `cached_tokens / input_tokens`, not the fraction of cached
+completions. This is a token-weighted fraction over paired observations,
+not a forecast for the unmeasured completions. The helper does not round,
+multiply counters or infer elapsed time. Invalid summaries clear the
+report and return -1. No exported function or provider behavior changes.
+
+**Česky:** `libai_cache_summary_report()` vrací párové součty, přesný
+počet tokenů mimo cache a pokrytí všech dokončených požadavků. Při
+známém nulovém vstupu je měření známé, ale podíl cache není definován.
+Je-li známý, podíl odpovídá počtu tokenů cache dělenému počtem vstupních
+tokenů pouze společně měřených požadavků. Nejde o odhad chybějících dat.

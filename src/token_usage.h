@@ -214,4 +214,32 @@ static inline int libai_cache_summary_complete(const libai_cache_summary *s,
     }
     return 0;
 }
+#define LIBAI_HAVE_CACHE_REPORT 1
+/* Display-ready accounting for paired observations. The exact cache
+ * fraction is cached_tokens/input_tokens; it is undefined for zero
+ * cumulative input, even when that zero was measured. Coverage counts
+ * describe observations, not a statistical estimate for missing data. */
+typedef struct {
+    size_t completions,measured;
+    size_t input_tokens,cached_tokens,uncached_tokens;
+    unsigned measured_known,complete,ratio_known;
+} libai_cache_report;
+
+static inline int libai_cache_summary_report(const libai_cache_summary *s,
+    libai_cache_report *out)
+{
+    if (!out) return -1;
+    *out=(libai_cache_report){0};
+    if (!libai_cache_summary_valid(s)) return -1;
+    out->completions=s->usage.completions;
+    out->measured=s->paired_measured;
+    if (!s->paired_measured) return 0;
+    out->measured_known=1u;
+    out->complete=s->paired_measured==s->usage.completions;
+    out->input_tokens=s->paired_input_tokens;
+    out->cached_tokens=s->paired_cached_tokens;
+    out->uncached_tokens=s->paired_input_tokens-s->paired_cached_tokens;
+    out->ratio_known=s->paired_input_tokens!=0;
+    return 0;
+}
 #endif

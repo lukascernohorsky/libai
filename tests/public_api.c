@@ -318,5 +318,11 @@ int main(void)
         libai_completion_uncached_input(&cache_total,&tokens) || tokens!=6 ||
         cache_summary.paired_measured!=1 || cache_total.cached_input!=3)
         return 119;
+    libai_cache_report cache_report;
+    if (libai_cache_summary_report(&cache_summary,&cache_report) ||
+        !cache_report.measured_known || !cache_report.complete || !cache_report.ratio_known ||
+        cache_report.measured!=1 || cache_report.input_tokens!=9 ||
+        cache_report.cached_tokens!=3 || cache_report.uncached_tokens!=6)
+        return 120;
     return ide_provider_result_message(IDE_PROVIDER_OK) == NULL;
 }
