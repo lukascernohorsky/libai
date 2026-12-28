@@ -1,0 +1,109 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+#include "libai.h"
+#include <assert.h>
+
+typedef struct {
+    const char *text;
+    size_t length,split;
+    int failure;
+} fixture;
+
+static ide_provider_result run(void *Arg,const ide_provider_request *r,
+    ide_provider_sink sink,void *arg)
+{
+    const fixture *f=Arg;
+    assert(r->operation==IDE_PROVIDER_STREAM || r->operation==IDE_PROVIDER_CHAT);
+    if (sink(IDE_PROVIDER_CONTENT,(ide_provider_text){f->text,f->split},arg) ||
+        sink(IDE_PROVIDER_CONTENT,(ide_provider_text){0},arg) ||
+        sink(IDE_PROVIDER_CONTENT,(ide_provider_text){f->text+f->split,f->length-f->split},arg))
+        return IDE_PROVIDER_SINK;
+    if (f->failure==1) return IDE_PROVIDER_OK;
+    if (sink(IDE_PROVIDER_DONE,(ide_provider_text){0},arg)) return IDE_PROVIDER_SINK;
+    return f->failure==2 ? IDE_PROVIDER_FAILED : IDE_PROVIDER_OK;
+}
+
+static void check(const char *text,size_t n,size_t breaks,size_t lines,unsigned lf)
+{
+    char buffer[128];
+    libai_text_capture c;
+    libai_text_meter meter={0};
+    libai_text_capture_tee tee={&c,libai_text_meter_sink,&meter};
+    libai_text_metrics metrics;
+    ide_provider_text captured;
+    fixture f={text,n,0,0};
+    ide_provider provider={.context=&f,.chat=run,.stream=run};
+    const ide_provider_message message={IDE_PROVIDER_USER,{"hi",2}};
+    ide_provider_request request={.operation=IDE_PROVIDER_STREAM,.model={"model",5},.messages=&message,.count=1};
+    assert(n<sizeof(buffer) && !libai_text_capture_init(&c,buffer,sizeof(buffer)));
+    for (size_t i=0;i<=n;++i) {
+        f.split=i;
+        assert(!libai_text_capture_reset(&c) && !libai_text_meter_reset(&meter));
+        ide_provider_result result=ide_provider_execute(&provider,&request,libai_text_capture_tee_sink,&tee);
+        assert(result==IDE_PROVIDER_OK);
+        assert(!libai_text_capture_finish(&c,result,&captured) && captured.len==n);
+        assert(!memcmp(captured.data,text,n) && !captured.data[n]);
+        assert(!libai_text_meter_finish(&meter,result,&metrics));
+        assert(metrics.bytes==n && metrics.line_breaks==breaks &&
+            metrics.lines==lines && metrics.ends_with_lf==lf);
+    }
+    for (int fail=1;fail<=2;++fail) {
+        f.failure=fail;
+        assert(!libai_text_capture_reset(&c) && !libai_text_meter_reset(&meter));
+        ide_provider_result result=ide_provider_execute(&provider,&request,libai_text_capture_tee_sink,&tee);
+        assert(libai_text_capture_finish(&c,result,&captured)==-1 && !captured.data && !captured.len);
+        assert(libai_text_meter_finish(&meter,result,&metrics)==-1 && !metrics.bytes && !metrics.lines);
+    }
+}
+
+static int refuse_done(ide_provider_event event,ide_provider_text text,void *arg)
+{
+    if (event==IDE_PROVIDER_DONE) return -1;
+    return libai_text_meter_sink(event,text,arg);
+}
+static int refuse_content(ide_provider_event event,ide_provider_text text,void *arg)
+{
+    if (event==IDE_PROVIDER_CONTENT) return -1;
+    return libai_text_meter_sink(event,text,arg);
+}
+int main(void)
+{
+    const char multilingual[]="Příliš žluťoučký kůň 🌍\r\nHello\nlast";
+    const char binary[]={'a','\0','b','\n'};
+    check("",0,0,0,0);
+    check("\n",1,1,1,1);
+    check("one\r\ntwo\n",9,2,2,1);
+    check("x\ry",3,0,1,0);
+    check("\n\n",2,2,2,1);
+    check(multilingual,sizeof(multilingual)-1,2,3,0);
+    check(binary,sizeof(binary),1,1,1);
+    char buffer[4];
+    libai_text_capture c;
+    libai_text_meter meter={0};
+    libai_text_capture_tee tee={&c,refuse_done,&meter};
+    ide_provider_text view;
+    libai_text_metrics metrics;
+    assert(!libai_text_capture_init(&c,buffer,sizeof(buffer)));
+    assert(!libai_text_capture_tee_sink(IDE_PROVIDER_CONTENT,(ide_provider_text){"abc",3},&tee));
+    assert(libai_text_capture_tee_sink(IDE_PROVIDER_DONE,(ide_provider_text){0},&tee)==-1);
+    assert(libai_text_capture_finish(&c,IDE_PROVIDER_OK,&view)==-1 && !view.data);
+    assert(libai_text_meter_finish(&meter,IDE_PROVIDER_OK,&metrics)==-1);
+    assert(!libai_text_capture_reset(&c) && !libai_text_meter_reset(&meter));
+    tee.observer=libai_text_meter_sink;
+    assert(libai_text_capture_tee_sink(IDE_PROVIDER_CONTENT,(ide_provider_text){"abcd",4},&tee)==-1);
+    assert(!meter.bytes);
+    assert(libai_text_capture_finish(&c,IDE_PROVIDER_SINK,&view)==-1 && !view.data);
+    assert(!libai_text_capture_reset(&c) && !libai_text_meter_reset(&meter));
+    tee.observer=refuse_content;
+    assert(libai_text_capture_tee_sink(IDE_PROVIDER_CONTENT,(ide_provider_text){"a",1},&tee)==-1);
+    assert(libai_text_capture_finish(&c,IDE_PROVIDER_SINK,&view)==-1 && !view.data);
+    assert(!meter.bytes);
+    /* Meter without a capture, independent of any buffer capacity. */
+    assert(!libai_text_meter_reset(&meter));
+    assert(!libai_text_meter_sink(IDE_PROVIDER_CONTENT,(ide_provider_text){"unbuffered\n",11},&meter));
+    assert(!libai_text_meter_sink(IDE_PROVIDER_DONE,(ide_provider_text){0},&meter));
+    assert(!libai_text_meter_finish(&meter,IDE_PROVIDER_OK,&metrics));
+    assert(metrics.bytes==11 && metrics.lines==1 && metrics.ends_with_lf);
+    assert(libai_text_meter_sink(IDE_PROVIDER_DONE,(ide_provider_text){0},&meter)==-1);
+    assert(libai_text_meter_finish(&meter,IDE_PROVIDER_OK,&metrics)==-1);
+    return 0;
+}

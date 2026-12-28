@@ -1187,3 +1187,43 @@ Nevytváří síťové požadavky ani neinterpretuje text. Výsledný pohled je
 platný pouze po úspěšném návratu poskytovatele a jedné události DONE.
 Při nedostatku kapacity nebo chybě není zveřejněn zkrácený výsledek;
 před dalším použitím je nutná funkce reset.
+
+### Live content and exact text metrics
+
+`libai_text_capture_tee` lets a synchronous chat or stream use an
+existing live display sink while retaining the final text with
+`libai_text_capture`. Each accepted fragment reaches the observer once;
+its return status is respected. Rejection by either sink prevents
+publication of the captured view. The display is still provisional and
+must handle an unsuccessful final provider result.
+
+For a response size or line count, use `libai_text_meter` as a standalone
+sink or as the tee observer. It retains no text and allocates nothing.
+
+    libai_text_meter meter = {0};
+    libai_text_capture_tee tee = {
+        &captured, libai_text_meter_sink, &meter
+    };
+    ide_provider_result result = ide_provider_execute(
+        &provider, &request, libai_text_capture_tee_sink, &tee);
+    libai_text_metrics metrics;
+    if (libai_text_capture_finish(&captured, result, &text) == 0 &&
+        libai_text_meter_finish(&meter, result, &metrics) == 0) {
+        /* text.len == metrics.bytes; both are actual observed bytes. */
+    }
+
+A CRLF pair contains one LF; a lone CR is not an LF. Lines count each
+LF-terminated line plus the final nonempty unterminated line. A successful
+empty response has zero lines. Metric results are independent of fragment
+boundaries, work with multibyte text, and are neither Unicode character
+counts, wrapped display rows nor token estimates. Reset both collectors
+before the next operation. If another observer is desired, pass that sink
+and its context in the tee instead of the meter.
+
+**Česky:** Sběrač tee předává viditelné části existujícímu zobrazovacímu
+callbacku a zároveň ukládá přesný text. Chyba kteréhokoli příjemce
+znamená neúspěšný výsledek; zobrazované části zůstávají provizorní.
+Samostatné měření počítá skutečné bajty a LF, bez uložení textu.
+CRLF obsahuje jeden LF; řádky zahrnují i poslední neprázdný
+neukončený řádek. Výsledky nejsou počty znaků, grafických řádků
+ani odhady tokenů. Zveřejňují se pouze při úspěšném dokončení.

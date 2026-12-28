@@ -84,4 +84,31 @@ static inline int libai_text_capture_finish(libai_text_capture *capture,
     *out=(ide_provider_text){capture->data,capture->length};
     return 0;
 }
+#define LIBAI_HAVE_TEXT_CAPTURE_TEE 1
+/* Deliver the same accepted visible content to the application's live
+ * display sink while retaining a final copy. Both are synchronous and
+ * the observer still treats events as provisional until provider return.
+ * If either sink rejects, the capture cannot publish a successful view. */
+typedef struct {
+    libai_text_capture *capture;
+    ide_provider_sink observer;
+    void *observer_context;
+} libai_text_capture_tee;
+
+static inline int libai_text_capture_tee_sink(ide_provider_event event,
+    ide_provider_text text,void *arg)
+{
+    libai_text_capture_tee *tee=arg;
+    if (!tee || !tee->capture) return -1;
+    if (!tee->observer) {
+        tee->capture->rejected=1;
+        return -1;
+    }
+    if (libai_text_capture_sink(event,text,tee->capture)) return -1;
+    if (tee->observer(event,text,tee->observer_context)) {
+        tee->capture->rejected=1;
+        return -1;
+    }
+    return 0;
+}
 #endif
