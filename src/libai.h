@@ -18,5 +18,6 @@
 #include "provider_capabilities.h"
 #include "text_capture.h"
 #include "text_metrics.h"
+#include "text_output.h"
 
 #endif

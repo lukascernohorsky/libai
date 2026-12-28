@@ -25,7 +25,7 @@
     LIBAI_HAVE_MODEL_LIST_MAPPED_ROW != 1 || LIBAI_HAVE_MODEL_LIST_SELECTION != 1 || \
     LIBAI_HAVE_MODEL_LIST_MAPPED_SELECTION != 1 || LIBAI_HAVE_MODEL_LIST_UNIQUE_MAP != 1 || \
     LIBAI_HAVE_MODEL_LIST_REFRESH != 1 || \
-    LIBAI_HAVE_MODEL_LIST_STABLE_REFRESH != 1 || LIBAI_HAVE_TEXT_CAPTURE != 1 || LIBAI_HAVE_TEXT_CAPTURE_TEE != 1 || LIBAI_HAVE_TEXT_METRICS != 1
+    LIBAI_HAVE_MODEL_LIST_STABLE_REFRESH != 1 || LIBAI_HAVE_TEXT_CAPTURE != 1 || LIBAI_HAVE_TEXT_CAPTURE_TEE != 1 || LIBAI_HAVE_TEXT_METRICS != 1 || LIBAI_HAVE_TEXT_OUTPUT != 1
 #error Missing public API feature declarations
 #endif
 #include <string.h>
@@ -343,5 +343,13 @@ int main(void)
         libai_text_meter_finish(&meter,IDE_PROVIDER_OK,&metrics) ||
         captured_view.len!=3 || metrics.bytes!=3 || metrics.line_breaks!=1 || metrics.lines!=2)
         return 122;
+    libai_text_output output;
+    libai_text_output_result output_result;
+    if (libai_text_output_init(&output,captured,sizeof(captured),NULL,NULL) ||
+        libai_text_output_sink(IDE_PROVIDER_CONTENT,(ide_provider_text){"a\nb",3},&output) ||
+        libai_text_output_sink(IDE_PROVIDER_DONE,(ide_provider_text){0},&output) ||
+        libai_text_output_finish(&output,IDE_PROVIDER_OK,&output_result) ||
+        !output_result.has_text || output_result.text.len!=3 || output_result.metrics.lines!=2)
+        return 123;
     return ide_provider_result_message(IDE_PROVIDER_OK) == NULL;
 }

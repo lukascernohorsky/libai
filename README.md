@@ -1227,3 +1227,43 @@ Samostatné měření počítá skutečné bajty a LF, bez uložení textu.
 CRLF obsahuje jeden LF; řádky zahrnují i poslední neprázdný
 neukončený řádek. Výsledky nejsou počty znaků, grafických řádků
 ani odhady tokenů. Zveřejňují se pouze při úspěšném dokončení.
+
+### One text output session (display, metrics and optional retained text)
+
+To combine the preceding helpers, use `libai_text_output`. It keeps
+metrics and optional final text in a single caller-owned operation and
+allows an existing live display observer at the same time. No wrapper
+owns or dispatches the provider.
+
+    libai_text_output output;
+    libai_text_output_result completed;
+    char response[4096];
+    if (libai_text_output_init(&output, response, sizeof(response),
+                              display_sink, display_context) == 0) {
+        ide_provider_result result = ide_provider_execute(
+            &provider, &request, libai_text_output_sink, &output);
+        if (libai_text_output_finish(&output, result, &completed) == 0) {
+            /* completed.metrics.bytes == completed.text.len */
+        }
+    }
+
+Pass NULL,0 instead of a buffer for metrics without storing text.
+The observer itself is optional. A successful metrics-only operation
+has `has_text=0`; a retained empty response has `has_text=1`
+and a non-null zero-length view. A single finish publishes all requested
+results together, only after DONE and a successful provider result.
+If either collector or the observer refuses a fragment, the complete
+result remains zero. Earlier display callbacks cannot be undone and
+must still be treated as provisional. Call `libai_text_output_reset()`
+before reuse; it preserves the buffer and observer configuration, but
+the caller is responsible for resetting its observer state. The text
+view expires on reset or buffer reuse.
+
+**Česky:** Jednotný sběrač `libai_text_output` umožňuje zobrazovat
+odpověď, měřit skutečné bajty a řádky a případně uložit celý text
+v jedné operaci. Buffer i zobrazovací callback jsou volitelné.
+Výsledky se zveřejní společně až při úspěšném dokončení. Známou
+prázdnou uloženou odpověď odlišuje `has_text` od měření bez
+ukládání. Při chybě není zveřejněna ani zkrácená odpověď ani
+částečné měření. Dříve zobrazené části zůstávají provizorní.
+Po resetu zůstává nastavení sběrače, nikoli výsledek minulé operace.
