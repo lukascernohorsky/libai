@@ -25,7 +25,7 @@
     LIBAI_HAVE_MODEL_LIST_MAPPED_ROW != 1 || LIBAI_HAVE_MODEL_LIST_SELECTION != 1 || \
     LIBAI_HAVE_MODEL_LIST_MAPPED_SELECTION != 1 || LIBAI_HAVE_MODEL_LIST_UNIQUE_MAP != 1 || \
     LIBAI_HAVE_MODEL_LIST_REFRESH != 1 || \
-    LIBAI_HAVE_MODEL_LIST_STABLE_REFRESH != 1
+    LIBAI_HAVE_MODEL_LIST_STABLE_REFRESH != 1 || LIBAI_HAVE_TEXT_CAPTURE != 1
 #error Missing public API feature declarations
 #endif
 #include <string.h>
@@ -324,5 +324,14 @@ int main(void)
         cache_report.measured!=1 || cache_report.input_tokens!=9 ||
         cache_report.cached_tokens!=3 || cache_report.uncached_tokens!=6)
         return 120;
+    char captured[4];
+    libai_text_capture capture;
+    ide_provider_text captured_view;
+    if (libai_text_capture_init(&capture,captured,sizeof(captured)) ||
+        libai_text_capture_sink(IDE_PROVIDER_CONTENT,(ide_provider_text){"abc",3},&capture) ||
+        libai_text_capture_sink(IDE_PROVIDER_DONE,(ide_provider_text){0},&capture) ||
+        libai_text_capture_finish(&capture,IDE_PROVIDER_OK,&captured_view) ||
+        captured_view.len!=3 || strcmp(captured_view.data,"abc"))
+        return 121;
     return ide_provider_result_message(IDE_PROVIDER_OK) == NULL;
 }

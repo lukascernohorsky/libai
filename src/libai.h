@@ -16,5 +16,6 @@
 #include "context_session.h"
 #include "context_estimate.h"
 #include "provider_capabilities.h"
+#include "text_capture.h"
 
 #endif

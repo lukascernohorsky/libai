@@ -1151,3 +1151,39 @@ počet tokenů mimo cache a pokrytí všech dokončených požadavků. Při
 známém nulovém vstupu je měření známé, ale podíl cache není definován.
 Je-li známý, podíl odpovídá počtu tokenů cache dělenému počtem vstupních
 tokenů pouze společně měřených požadavků. Nejde o odhad chybějících dat.
+
+### Collect visible response text
+
+`libai_text_capture` is an optional header-only, provider-independent
+sink for synchronous chat and streaming calls. It copies each borrowed
+CONTENT fragment into a caller-owned buffer, without allocating,
+converting text, issuing requests or interpreting its content. The
+capacity includes one terminating NUL. Length remains the exact byte
+count, including any embedded NUL transmitted by the provider.
+
+    char buffer[4096];
+    libai_text_capture captured;
+    ide_provider_text text;
+    if (libai_text_capture_init(&captured, buffer, sizeof(buffer)) == 0) {
+        ide_provider_result result = ide_provider_execute(
+            &provider, &request, libai_text_capture_sink, &captured);
+        if (libai_text_capture_finish(&captured, result, &text) == 0) {
+            /* Use text.data and text.len until reset/reuse. */
+        }
+    }
+
+The buffer and callback storage must not overlap. The helper is for
+visible chat/stream content, not model-list events. A successful empty
+completion returns a non-null view with zero length. Overflow, missing
+or repeated DONE, or an unsuccessful provider return leaves no published
+view; call `libai_text_capture_reset()` before reuse. The underlying
+buffer is provisional until finish receives the real return result.
+Do not use a partial response as a completed one.
+
+**Česky:** Přenosný sběrač viditelného textu ukládá jednotlivé části
+odpovědi do vlastního bufferu volajícího. Kapacita zahrnuje ukončovací
+nulu; délka je přesný počet bajtů a zachovává i případné vnitřní nuly.
+Nevytváří síťové požadavky ani neinterpretuje text. Výsledný pohled je
+platný pouze po úspěšném návratu poskytovatele a jedné události DONE.
+Při nedostatku kapacity nebo chybě není zveřejněn zkrácený výsledek;
+před dalším použitím je nutná funkce reset.
