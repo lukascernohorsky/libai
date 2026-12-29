@@ -1267,3 +1267,36 @@ prázdnou uloženou odpověď odlišuje `has_text` od měření bez
 ukládání. Při chybě není zveřejněna ani zkrácená odpověď ani
 částečné měření. Dříve zobrazené části zůstávají provizorní.
 Po resetu zůstává nastavení sběrače, nikoli výsledek minulé operace.
+
+### Exact text metrics over completed responses
+
+For session or reporting-period totals, initialize a caller-owned
+`libai_text_summary` to zero and add each response once, passing the
+actual finish status and metrics:
+
+```c
+libai_text_summary summary = {0};
+/* output is an initialized libai_text_output, result is the real provider result. */
+libai_text_output_result completed;
+int status = libai_text_output_finish(&output, result, &completed);
+if (libai_text_summary_add(&summary, status, &completed.metrics) == 0) {
+    /* summary.completions, summary.bytes, summary.lines */
+}
+```
+
+A completed empty response increments both completions and
+empty_completions. A failed operation does not change the summary.
+LF-terminated responses and LF bytes are counted separately; each
+nonempty unterminated response contributes its final logical line.
+The totals are not the metrics of concatenated text, display rows,
+tokens, or a retained transcript. Merge disjoint reporting periods
+using `libai_text_summary_merge()`; invalid or overflowing input
+leaves the destination unchanged. No allocation or network access.
+
+**Česky:** Vynulovaný `libai_text_summary` sčítá skutečné metriky
+dokončených odpovědí. Funkce add přijímá přímo návratový kód finish,
+takže neúspěšná operace se nezapočítá ani jako prázdná odpověď.
+Úspěšná prázdná odpověď se počítá. Každý neprázdný neukončený text
+přispěje vlastním posledním řádkem; nejde o délku spojeného textu
+ani odhad tokenů. Samostatná období lze sloučit funkcí merge,
+neplatný vstup ani přetečení cílovou strukturu nezmění.

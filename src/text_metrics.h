@@ -71,4 +71,81 @@ static inline int libai_text_meter_finish(const libai_text_meter *meter,
     out->ends_with_lf=meter->ends_with_lf;
     return 0;
 }
+
+#define LIBAI_HAVE_TEXT_SUMMARY 1
+
+/* Exact metrics for a period of completed responses, not a concatenated
+ * transcript. Each nonempty unterminated response contributes its own final
+ * logical line. Empty completions remain distinguishable from no data. */
+typedef struct {
+    size_t completions,empty_completions,lf_terminated;
+    size_t bytes,line_breaks,lines;
+} libai_text_summary;
+
+static inline int libai_text_metrics_valid(const libai_text_metrics *m)
+{
+    if (!m || m->ends_with_lf>1u || m->line_breaks>m->bytes)
+        return 0;
+    if (!m->bytes)
+        return !m->line_breaks && !m->lines && !m->ends_with_lf;
+    if (m->ends_with_lf)
+        return m->line_breaks && m->lines==m->line_breaks;
+    return m->line_breaks<m->bytes && m->lines==m->line_breaks+1;
+}
+
+static inline int libai_text_summary_valid(const libai_text_summary *s)
+{
+    if (!s || s->empty_completions>s->completions)
+        return 0;
+    const size_t nonempty=s->completions-s->empty_completions;
+    if (s->lf_terminated>nonempty || s->bytes<nonempty ||
+        s->line_breaks<s->lf_terminated || s->line_breaks>s->bytes ||
+        s->lines>s->bytes)
+        return 0;
+    if (!nonempty)
+        return !s->bytes && !s->line_breaks && !s->lines;
+    const size_t unterminated=nonempty-s->lf_terminated;
+    return s->lines>=s->line_breaks &&
+        s->lines-s->line_breaks==unterminated;
+}
+
+/* Combine disjoint periods. A zero-initialized period is the identity.
+ * Refusal leaves the destination unchanged, including on overflow. */
+static inline int libai_text_summary_merge(libai_text_summary *s,
+    const libai_text_summary *other)
+{
+    if (!libai_text_summary_valid(s) || !libai_text_summary_valid(other) ||
+        other->completions>SIZE_MAX-s->completions ||
+        other->empty_completions>SIZE_MAX-s->empty_completions ||
+        other->lf_terminated>SIZE_MAX-s->lf_terminated ||
+        other->bytes>SIZE_MAX-s->bytes ||
+        other->line_breaks>SIZE_MAX-s->line_breaks ||
+        other->lines>SIZE_MAX-s->lines)
+        return -1;
+    const libai_text_summary next={
+        s->completions+other->completions,
+        s->empty_completions+other->empty_completions,
+        s->lf_terminated+other->lf_terminated,
+        s->bytes+other->bytes,
+        s->line_breaks+other->line_breaks,
+        s->lines+other->lines
+    };
+    if (!libai_text_summary_valid(&next)) return -1;
+    *s=next;
+    return 0;
+}
+
+/* Pass the actual status from libai_text_meter_finish() or
+ * libai_text_output_finish(), and add each completed response once.
+ * A failed finish is never mistaken for a measured empty response. */
+static inline int libai_text_summary_add(libai_text_summary *s,
+    int finish_status,const libai_text_metrics *m)
+{
+    if (finish_status || !libai_text_metrics_valid(m)) return -1;
+    const libai_text_summary one={
+        1, m->bytes==0, m->ends_with_lf, m->bytes,
+        m->line_breaks,m->lines
+    };
+    return libai_text_summary_merge(s,&one);
+}
 #endif
