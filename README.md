@@ -1300,3 +1300,22 @@ takže neúspěšná operace se nezapočítá ani jako prázdná odpověď.
 přispěje vlastním posledním řádkem; nejde o délku spojeného textu
 ani odhad tokenů. Samostatná období lze sloučit funkcí merge,
 neplatný vstup ani přetečení cílovou strukturu nezmění.
+
+### Unified reporting period
+
+Use `libai_response_summary` when text and token/cache figures need to
+refer to the same set of successful completed responses. Initialize it
+to zero; add once with the actual text finish status, metrics and
+provider-reported completion details. Pass zero-initialized details
+when usage is unavailable (not measured zero). Text, token and cache
+coverage are updated atomically; an invalid, failed or overflowing
+addition or merge leaves both halves unchanged. Merge only disjoint
+periods; self-merge is refused. The existing `text` and `cache` members
+retain their original accounting semantics and reporting helpers.
+
+**Česky:** `libai_response_summary` sjednocuje přesné textové metriky
+a poskytovatelem vykázané tokeny a cache za shodné období. Neznámé
+údaje se předávají vynulovanou strukturou detailů, nikoli odhadem.
+Neúspěšné dokončení, neplatná data či přetečení nezmění ani jednu
+část souhrnu. Slučovat lze pouze nepřekrývající se období; sloučení
+struktury se sebou samou je odmítnuto.

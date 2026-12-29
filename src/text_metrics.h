@@ -2,6 +2,7 @@
 #ifndef LIBAI_TEXT_METRICS_H
 #define LIBAI_TEXT_METRICS_H
 #include "provider.h"
+#include "token_usage.h"
 #include <stdint.h>
 
 #define LIBAI_HAVE_TEXT_METRICS 1
@@ -115,6 +116,7 @@ static inline int libai_text_summary_merge(libai_text_summary *s,
     const libai_text_summary *other)
 {
     if (!libai_text_summary_valid(s) || !libai_text_summary_valid(other) ||
+        s==other ||
         other->completions>SIZE_MAX-s->completions ||
         other->empty_completions>SIZE_MAX-s->empty_completions ||
         other->lf_terminated>SIZE_MAX-s->lf_terminated ||
@@ -147,5 +149,58 @@ static inline int libai_text_summary_add(libai_text_summary *s,
         m->line_breaks,m->lines
     };
     return libai_text_summary_merge(s,&one);
+}
+
+#define LIBAI_HAVE_RESPONSE_SUMMARY 1
+/* A single accounting period for completed responses, including text
+ * metrics and provider-reported token/cache measurements. Both halves
+ * count the same completed operations. Initialize to all zero. */
+typedef struct {
+    libai_text_summary text;
+    libai_cache_summary cache;
+} libai_response_summary;
+
+static inline int libai_response_summary_valid(const libai_response_summary *s)
+{
+    return s && libai_text_summary_valid(&s->text) &&
+        libai_cache_summary_valid(&s->cache) &&
+        s->text.completions==s->cache.usage.completions;
+}
+
+/* Add a completed response exactly once. Pass the real finish status
+ * and its text metrics, plus provider-reported completion details;
+ * use zero-initialized details when usage is unavailable. Neither
+ * half changes on failure, inconsistent data, or overflow. */
+static inline int libai_response_summary_add(libai_response_summary *s,
+    int finish_status,const libai_text_metrics *m,
+    const libai_completion_details *details)
+{
+    if (!libai_response_summary_valid(s) || !details ||
+        (details->usage.known & ~(LIBAI_USAGE_INPUT | LIBAI_USAGE_OUTPUT)))
+        return -1;
+    libai_response_summary next=*s;
+    if (libai_text_summary_add(&next.text,finish_status,m) ||
+        libai_cache_summary_add(&next.cache,details) ||
+        !libai_response_summary_valid(&next))
+        return -1;
+    *s=next;
+    return 0;
+}
+
+/* Combine disjoint periods; no completion identities are inferred.
+ * Self-merge is invalid. All-or-nothing on either accounting side. */
+static inline int libai_response_summary_merge(libai_response_summary *s,
+    const libai_response_summary *other)
+{
+    if (!libai_response_summary_valid(s) ||
+        !libai_response_summary_valid(other) || s==other)
+        return -1;
+    libai_response_summary next=*s;
+    if (libai_text_summary_merge(&next.text,&other->text) ||
+        libai_cache_summary_merge(&next.cache,&other->cache) ||
+        !libai_response_summary_valid(&next))
+        return -1;
+    *s=next;
+    return 0;
 }
 #endif
