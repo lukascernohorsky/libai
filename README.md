@@ -85,7 +85,9 @@ and archive:
     make check-pkgconfig INSTALLED_PREFIX="$PWD/stage/usr/local"
 
 The installed consumer check includes the generation, context-session,
-model-list and cumulative usage APIs and makes no provider requests. Use
+model-list, cumulative usage, completed-text metrics/summary and snapshot
+APIs. It uses an in-memory adapter, not a live inference server, to verify
+retention of a captured UTF-8 response after collector reset. Use
 `INSTALLED_PREFIX` for the consumer so BSD make does not interpret
 `DESTDIR` as a compiler sysroot.
 
@@ -338,18 +340,61 @@ Recorded development checkpoints (25 December 2026):
   Its focused usage-summary test also passed GCC static analysis and UBSan.
   This is local verification, not a further hosted run or release promotion.
 
+Current coordinated stable checkpoint (30 December 2026):
+
+- [`stable/ci-2026-12-30`](https://github.com/lukascernohorsky/libai/tree/stable/ci-2026-12-30)
+  identifies the tested source revision
+  `30ac97d8347cb30a6b5892f3b1802d2c3de23b3294f50019fff27bbc4228c296`.
+  It contains the complete text-output/UTF-8 accounting and independent
+  completion snapshot interfaces. The API version remains 0.1.0; this is
+  a qualified source checkpoint, not a frozen binary ABI.
+- All three standalone libai jobs succeeded:
+  [C17 #293](https://github.com/lukascernohorsky/libai/actions/runs/52845285280)
+  and [Native make #187](https://github.com/lukascernohorsky/libai/actions/runs/52845285288).
+  Both GNU make and BSD bmake lanes ran on Ubuntu 24.04 and passed
+  57/57 Tcl cases without skips or failures, as well as native C and
+  installed-consumer checks. The GNU lane also passed four relocated
+  package layouts with 50 matching defined global archive symbols.
+- Agent's [Native #290](https://github.com/lukascernohorsky/agent/actions/runs/52845287975)
+  FreeBSD job pinned this exact libai commit and tree, ran the library tests
+  and installed SDK checks on FreeBSD 15.2-RELEASE (both running kernel and
+  userland), passed 57/57 Tcl cases and emitted
+  `FREEBSD_LIBAI_NATIVE_QUALIFIED`. This is real native FreeBSD evidence
+  from Agent's integration workflow, not a new standalone libai runner.
+- IDE's [Native make #373](https://github.com/lukascernohorsky/IDE/actions/runs/52854321522)
+  AI-enabled lanes pinned the exact same library revision and verified
+  the SDK before building the consumers. The coordinated post-integration
+  workflows reached 18/18 successful jobs: libai 3/3, Agent 4/4 and IDE 11/11.
+  The three repositories now have their respective dated stable branches;
+  optional BitKeeper-dependent IDE cases remain explicitly skipped where
+  that program is absent.
+
 The [hosted C17 workflow](.github/workflows/ci.yml) and
 [native make workflow](.github/workflows/native-make.yml) use Linux:
-running BSD bmake there is not a native FreeBSD or NetBSD OS test.
-There is currently no hosted FreeBSD guest lane for libai. The minimum
-kernel and userland release above is a qualification policy, not evidence
-that a FreeBSD 15.2 guest has already been provisioned or passed testing.
-The [smoke workflow](.github/workflows/ci-smoke.yml) checks runner and Tcl
-startup; it does not qualify the C library. Live inference and native BSD
-OS qualification remain separate from loopback tests. The IDE optionally
-links an installed libai archive; Agent can likewise consume an independent
-archive. Consumer integration must be qualified in those repositories
-against the exact library revision. The ABI is experimental.
+BSD bmake on Linux does not itself qualify native BSD. The
+[smoke workflow](.github/workflows/ci-smoke.yml) checks runner and Tcl
+startup only. Downstream IDE platform success does not establish a
+standalone libai test matrix for every IDE platform. The C/Tcl loopback
+fixtures and installed-consumer tests establish protocol and local SDK
+behavior, not a real Ollama or llama.cpp inference server, model quality
+or production availability. Continue with explicitly configured real
+providers, further native-platform package qualification and measured
+API compatibility; do not infer ABI stability or untested provider
+features from the stable branch name.
+
+**Česky:** Stabilní bod `stable/ci-2026-12-30` označuje výše uvedený
+přesný commit libai s experimentálním API 0.1.0, nikoli stabilní binární
+ABI. Samostatné CI prošlo 3/3; GNU make i BSD bmake na Ubuntu 24.04
+úspěšně provedly 57/57 testů Tcl, nativní C testy i kontroly instalovaného
+SDK. Čtyři přemístěné balíčky vykázaly 50 shodných globálních symbolů.
+Agent ověřil stejný commit i strom libai přímo na FreeBSD 15.2-RELEASE
+(jádro i userland), včetně 57/57 testů Tcl a instalace SDK; nejde o
+samostatný FreeBSD runner repozitáře libai. IDE ověřilo tentýž připnutý
+SDK. Společně prošlo všech 18 CI úloh (libai 3, Agent 4, IDE 11);
+nepřítomné volitelné nástroje mají v IDE výslovně přeskočené testy.
+Loopbackové testy nedokládají běh skutečného modelu ani dostupnost
+poskytovatele. Další kroky jsou ověření skutečných explicitně
+nakonfigurovaných serverů, dalších nativních balíčků a kompatibility API.
 
 ## Public API
 
@@ -1499,7 +1544,33 @@ distinct statuses for unavailable capture, invalid completion and insufficient
 capacity. A `NULL,0` buffer with an independent non-null destination queries
 required bytes including NUL. Destination and buffer are unchanged on refusal;
 all source and destination storage must be independent and valid while copying.
-No request is sent.
+No request is sent. The result descriptor borrows the new buffer; the
+caller owns its lifetime. Capture must have been enabled in the original
+output collector. For a known successful capture, query and copy before
+resetting the collector:
+
+```c
+/* status and completed are from the real libai_text_completion_execute(). */
+libai_text_completion saved = {0};
+size_t required = 0;
+libai_text_snapshot_status query = libai_text_completion_snapshot(
+    status, &completed, NULL, 0, &saved, &required);
+char storage[4096];
+if (query == LIBAI_TEXT_SNAPSHOT_SHORT && required <= sizeof storage &&
+    libai_text_completion_snapshot(status, &completed, storage,
+        sizeof storage, &saved, NULL) == LIBAI_TEXT_SNAPSHOT_OK) {
+    /* saved.output.text.data points to storage, with explicit byte length.
+     * Collector reset/reuse no longer invalidates it. */
+}
+```
+
+The query returns `LIBAI_TEXT_SNAPSHOT_SHORT` for a valid capture because
+the required capacity includes the NUL even for empty text.
+`LIBAI_TEXT_SNAPSHOT_UNCAPTURED` means a successful metrics-only operation;
+`LIBAI_TEXT_SNAPSHOT_INVALID` means invalid input. In both cases the
+optional required size is zero. Keep the saved descriptor and its buffer
+alive for as long as needed; it is not an allocated transcript and
+does not measure or account for a response twice.
 
 `libai_text_completion_snapshot()` umožňuje uchovat dokončenou zachycenou
 odpověď v samostatném bufferu před resetem kolektoru, včetně přesných metrik
@@ -1508,4 +1579,10 @@ rozliší nezachycený text, neplatný výsledek a nedostatečnou kapacitu.
 Voláním s `NULL,0` a samostatnou cílovou strukturou zjistíte počet bajtů
 včetně závěrečného NUL. Při odmítnutí zůstanou cílová struktura i buffer
 nezměněny; zdrojová a cílová úložiště musí být nezávislá a platná při
-kopírování. Funkce neposílá žádný požadavek.
+kopírování. Funkce neposílá žádný požadavek. Dotaz na kapacitu vrátí
+`LIBAI_TEXT_SNAPSHOT_SHORT` i pro úspěšný prázdný text (potřebuje jeden
+bajt pro NUL). `LIBAI_TEXT_SNAPSHOT_UNCAPTURED` označuje úspěšný výsledek
+bez uloženého textu, `LIBAI_TEXT_SNAPSHOT_INVALID` neplatný vstup; v obou
+případech je volitelná požadovaná velikost nulová. Výsledek odkazuje na
+nový buffer, jehož životnost spravuje volající, takže reset kolektoru jej
+nezneplatní. Nejde o automatickou kopii historie ani další zaúčtování.
