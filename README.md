@@ -1407,3 +1407,34 @@ sekvence a neúspěšné dokončení nezveřejní žádný výsledek. Původní 
 měření zůstává stejné. Souhrny lze bezpečně přidávat a slučovat mezi
 nepřekrývajícími se obdobími; při chybě nebo přetečení zůstává původní
 souhrn nezměněn.
+
+### Measuring and composing complete prompt fragments
+
+`libai_context_measure_prompt()` remains a length-only, encoding-independent
+measurement and never reads the content bytes. The additive
+`libai_context_measure_prompt_utf8()` API reads and validates each complete
+message as strict UTF-8 and reports ordinary byte/message totals plus
+Unicode scalar totals, partitioned by system, user and assistant roles.
+Empty messages and embedded NUL are supported. A partial scalar cannot
+cross a message boundary. The result excludes role names, provider framing,
+model IDs and JSON encoding; it is not a token estimate or grapheme count.
+
+For efficient local prompt accounting, `libai_context_prompt_size_merge()`
+and `libai_context_prompt_utf8_size_merge()` combine independent lists of
+whole messages (for example, a premeasured system prompt, history and a new
+user turn). They validate role partitions, reject overflow and self-merge
+without changing either argument, and accept an empty list as identity.
+The caller must avoid overlapping messages; aggregate metrics do not
+establish order, content identity or provider request validity. The
+existing public data structures and byte-only behavior are unchanged.
+
+**Česky:** Původní `libai_context_measure_prompt()` nadále pouze sčítá
+délky bez kontroly obsahu. Nová volitelná funkce
+`libai_context_measure_prompt_utf8()` ověří každý celý text zprávy jako
+UTF-8 a vypočte i počet skalárních hodnot Unicode, celkem a po rolích
+system/user/assistant. Prázdné zprávy i vložený NUL jsou povoleny, znak
+nesmí přesahovat hranici dvou zpráv. Měření nezahrnuje názvy rolí, model,
+JSON ani obálku poskytovatele a neodhaduje tokeny. Obě slučovací funkce
+umožňují opakovaně použít již změřené části promptu, například systémový
+prompt a historii. Kontrolují součty rolí, přetečení a sloučení se sebou;
+nezmění stav při chybě. Nepřekrývání zpráv zajišťuje volající.

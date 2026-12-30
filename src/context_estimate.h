@@ -4,6 +4,7 @@
 #include <stddef.h>
 #include "token_usage.h"
 #include "provider.h"
+#include "text_metrics.h"
 /* Heuristic only: not a tokenizer or a guaranteed upper bound. */
 static inline size_t libai_estimate_tokens(size_t bytes)
 {
@@ -102,6 +103,111 @@ static inline int libai_context_measure_prompt(const ide_provider_message *messa
         size.text_bytes+=bytes;
     }
     *out=size;
+    return 0;
+}
+
+#define LIBAI_HAVE_CONTEXT_PROMPT_SIZE_MERGE 1
+/* Role partitions describe the same whole messages. Empty messages are
+ * legitimate, but bytes cannot belong to a role without messages. */
+static inline int libai_context_prompt_size_valid(const libai_context_prompt_size *p)
+{
+    return p && p->system_messages<=p->messages &&
+        p->user_messages<=p->messages-p->system_messages &&
+        p->assistant_messages==p->messages-p->system_messages-p->user_messages &&
+        p->system_bytes<=p->text_bytes &&
+        p->user_bytes<=p->text_bytes-p->system_bytes &&
+        p->assistant_bytes==p->text_bytes-p->system_bytes-p->user_bytes &&
+        (p->system_messages || !p->system_bytes) &&
+        (p->user_messages || !p->user_bytes) &&
+        (p->assistant_messages || !p->assistant_bytes);
+}
+
+/* Combine independent complete message lists, such as a retained system
+ * prompt and newly assembled history. No ordering or identity is inferred.
+ * Source and rejected destination remain unchanged; empty lists are identity. */
+static inline int libai_context_prompt_size_merge(libai_context_prompt_size *p,
+    const libai_context_prompt_size *other)
+{
+    if (!libai_context_prompt_size_valid(p) || !libai_context_prompt_size_valid(other) ||
+        p==other || other->messages>SIZE_MAX-p->messages ||
+        other->text_bytes>SIZE_MAX-p->text_bytes) return -1;
+    const libai_context_prompt_size next={
+        p->messages+other->messages,p->text_bytes+other->text_bytes,
+        p->system_messages+other->system_messages,p->system_bytes+other->system_bytes,
+        p->user_messages+other->user_messages,p->user_bytes+other->user_bytes,
+        p->assistant_messages+other->assistant_messages,p->assistant_bytes+other->assistant_bytes
+    };
+    *p=next;
+    return 0;
+}
+
+#define LIBAI_HAVE_CONTEXT_PROMPT_UTF8_SIZE 1
+/* Opt-in strict Unicode scalar totals by role, alongside the exact byte
+ * and message counts. These are content measurements, not token estimates,
+ * grapheme counts, or validation of a provider's request format. */
+typedef struct {
+    libai_context_prompt_size size;
+    size_t scalars,system_scalars,user_scalars,assistant_scalars;
+} libai_context_prompt_utf8_size;
+
+static inline int libai_context_prompt_utf8_size_valid(const libai_context_prompt_utf8_size *p)
+{
+    return p && libai_context_prompt_size_valid(&p->size) &&
+        libai_utf8_counts_valid(p->size.text_bytes,0,p->scalars) &&
+        libai_utf8_counts_valid(p->size.system_bytes,0,p->system_scalars) &&
+        libai_utf8_counts_valid(p->size.user_bytes,0,p->user_scalars) &&
+        libai_utf8_counts_valid(p->size.assistant_bytes,0,p->assistant_scalars) &&
+        p->system_scalars<=p->scalars &&
+        p->user_scalars<=p->scalars-p->system_scalars &&
+        p->assistant_scalars==p->scalars-p->system_scalars-p->user_scalars;
+}
+
+/* Validate all message metadata and lengths before reading content. Each
+ * message must independently contain complete strict UTF-8. A scalar
+ * cannot start in one message and finish in another. No framing or model
+ * IDs are counted. The ordinary length-only helper remains independent
+ * of encoding. Caller-owned bytes must be valid storage for their lengths. */
+static inline int libai_context_measure_prompt_utf8(const ide_provider_message *messages,
+    size_t count,libai_context_prompt_utf8_size *out)
+{
+    if (!out) return -1;
+    *out=(libai_context_prompt_utf8_size){0};
+    libai_context_prompt_utf8_size next={0};
+    if (libai_context_measure_prompt(messages,count,&next.size)) return -1;
+    for (size_t i=0;i<count;++i) {
+        const ide_provider_message *msg=&messages[i];
+        libai_utf8_meter meter={0};
+        libai_utf8_metrics metrics;
+        if (libai_utf8_meter_sink(IDE_PROVIDER_CONTENT,msg->content,&meter) ||
+            libai_utf8_meter_sink(IDE_PROVIDER_DONE,(ide_provider_text){0},&meter) ||
+            libai_utf8_meter_finish(&meter,IDE_PROVIDER_OK,&metrics)) return -1;
+        switch (msg->role) {
+        case IDE_PROVIDER_SYSTEM: next.system_scalars+=metrics.scalars; break;
+        case IDE_PROVIDER_USER: next.user_scalars+=metrics.scalars; break;
+        case IDE_PROVIDER_ASSISTANT: next.assistant_scalars+=metrics.scalars; break;
+        default: return -1;
+        }
+        next.scalars+=metrics.scalars;
+    }
+    if (!libai_context_prompt_utf8_size_valid(&next)) return -1;
+    *out=next;
+    return 0;
+}
+
+static inline int libai_context_prompt_utf8_size_merge(libai_context_prompt_utf8_size *p,
+    const libai_context_prompt_utf8_size *other)
+{
+    if (!libai_context_prompt_utf8_size_valid(p) ||
+        !libai_context_prompt_utf8_size_valid(other) || p==other ||
+        other->scalars>SIZE_MAX-p->scalars) return -1;
+    libai_context_prompt_utf8_size next=*p;
+    if (libai_context_prompt_size_merge(&next.size,&other->size)) return -1;
+    next.scalars+=other->scalars;
+    next.system_scalars+=other->system_scalars;
+    next.user_scalars+=other->user_scalars;
+    next.assistant_scalars+=other->assistant_scalars;
+    if (!libai_context_prompt_utf8_size_valid(&next)) return -1;
+    *p=next;
     return 0;
 }
 
