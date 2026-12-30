@@ -130,6 +130,19 @@ static int network(const char *base)
                     CHECK(s.contents>=1 && s.bytes<=7 && !memcmp(s.text,"visible",s.bytes));
                 } else CHECK(!s.bytes && !s.contents);
             }
+            state observed={0};char captured[128];libai_text_output output;libai_text_completion complete;
+            CHECK(!libai_text_output_init(&output,captured,sizeof captured,sink,&observed));
+            CHECK(libai_text_completion_execute(provider,&q,&output,&complete)==got);
+            CHECK(complete.error.code==got && !complete.error.http_status);
+            if(got==IDE_PROVIDER_OK) {
+                const char *expected=json?"{\"a\":1}":"visible";
+                size_t length=strlen(expected);
+                CHECK(complete.output.has_text && complete.output.text.len==length && !strcmp(captured,expected));
+                CHECK(complete.output.metrics.bytes==length && complete.scalars==length && observed.done==1);
+                CHECK(complete.usage.known==3u && complete.usage.input==42 && complete.usage.output==7);
+            } else {
+                CHECK(!complete.output.has_text && !complete.output.metrics.bytes && !complete.scalars && !complete.usage.known && !captured[0]);
+            }
         }
         CHECK(snprintf(url,sizeof url,"%s/completion-%s-%s-%s-empty-tools",base,names[p],kind,mode)>0);
         ide_cancel cancel;ide_cancel_init(&cancel);q.cancel=&cancel;state s={.cancel=&cancel};

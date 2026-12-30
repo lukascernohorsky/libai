@@ -351,5 +351,11 @@ int main(void)
         libai_text_output_finish(&output,IDE_PROVIDER_OK,&output_result) ||
         !output_result.has_text || output_result.text.len!=3 || output_result.metrics.lines!=2)
         return 123;
+    libai_text_completion completed;
+    if (!LIBAI_HAVE_TEXT_COMPLETION_EXECUTE ||
+        libai_text_completion_execute(NULL,NULL,&output,&completed)!=IDE_PROVIDER_INVALID ||
+        completed.output.has_text || completed.scalars || completed.usage.known ||
+        completed.error.code!=IDE_PROVIDER_INVALID)
+        return 124;
     return ide_provider_result_message(IDE_PROVIDER_OK) == NULL;
 }

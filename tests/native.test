@@ -24,7 +24,7 @@ proc native_test_binary {name} {
     }
     return $path
 }
-foreach name {assertions_enabled context_budget context_boundaries context_estimate context_reclaim context_replace context_update context_report context_append_plan context_session context_observation_validation context_prompt_utf8_size token_usage token_usage_json token_usage_partial token_usage_limits sse_multilingual ollama_tags_order ollama_runtime ollama_model_context llama_models_order model_list model_context context_policy provider_capabilities provider_text_metadata sampling_options response_format stop_sequences provider_completion_metadata completion_cache_details token_usage_cache_summary token_usage_cache_report text_capture text_metrics text_output text_output_state text_summary utf8_metrics public_api} {
+foreach name {assertions_enabled context_budget context_boundaries context_estimate context_reclaim context_replace context_update context_report context_append_plan context_session context_observation_validation context_prompt_utf8_size token_usage token_usage_json token_usage_partial token_usage_limits sse_multilingual ollama_tags_order ollama_runtime ollama_model_context llama_models_order model_list model_context context_policy provider_capabilities provider_text_metadata sampling_options response_format stop_sequences provider_completion_metadata completion_cache_details token_usage_cache_summary token_usage_cache_report text_capture text_metrics text_output text_output_state text_summary utf8_metrics text_completion public_api} {
     test native-$name {Native C regression executable} -body {
         exec [native_test_binary $name]
         set ok 1

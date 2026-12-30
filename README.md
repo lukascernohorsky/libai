@@ -1438,3 +1438,9 @@ JSON ani obálku poskytovatele a neodhaduje tokeny. Obě slučovací funkce
 umožňují opakovaně použít již změřené části promptu, například systémový
 prompt a historii. Kontrolují součty rolí, přetečení a sloučení se sebou;
 nezmění stav při chybě. Nepřekrývání zpráv zajišťuje volající.
+
+### Complete text result / Úplný textový výsledek
+
+`LIBAI_HAVE_TEXT_COMPLETION_EXECUTE` exposes `libai_text_completion_execute` for one explicitly requested chat or stream through the configured provider. It combines complete UTF-8 scalar counts, byte/line metrics, optional capture and provider-reported token counts. A live observer can receive provisional fragments; an incomplete or failed response publishes no final content or statistics. No retry or fallback is implicit. Unicode scalars are neither grapheme clusters nor model tokens.
+
+`LIBAI_HAVE_TEXT_COMPLETION_EXECUTE` poskytuje `libai_text_completion_execute`: jeden explicitní požadavek na chat nebo stream přes zvoleného poskytovatele, společné konečné metriky UTF-8, volitelný text a tokeny hlášené poskytovatelem. Průběžný pozorovatel může získat dílčí fragmenty; při selhání se konečný obsah ani statistiky nezveřejní. Bez automatického opakování a záložního poskytovatele. Počet Unicode skalárů není počet grafémů ani modelových tokenů.

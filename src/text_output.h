@@ -118,4 +118,79 @@ static inline int libai_text_output_finish(libai_text_output *output,
     *out=completed;
     return 0;
 }
+
+#define LIBAI_HAVE_TEXT_COMPLETION_EXECUTE 1
+/* One complete UTF-8 reply with its provider-reported token counts. The
+ * optional view borrows the collector's capture buffer. Failure clears
+ * text, metrics and token counts while retaining the provider error. */
+typedef struct {
+    libai_text_output_result output;
+    size_t scalars;
+    libai_token_usage usage;
+    ide_provider_error error;
+} libai_text_completion;
+
+typedef struct {
+    libai_text_output *output;
+    libai_utf8_meter unicode;
+} libai_text_completion_state;
+
+static inline int libai_text_completion_sink(ide_provider_event event,
+    ide_provider_text text,void *arg)
+{
+    libai_text_completion_state *state=arg;
+    if (libai_utf8_meter_sink(event,text,&state->unicode)) return -1;
+    return libai_text_output_sink(event,text,state->output);
+}
+
+/* Execute exactly one explicit CHAT or STREAM. The collector, request
+ * input, capture buffer, and result must be independent; optional request
+ * usage/error mirrors may refer to completion.usage/completion.error.
+ * The live observer may see provisional fragments before failure. */
+static inline ide_provider_result libai_text_completion_execute(
+    const ide_provider *provider,const ide_provider_request *request,
+    libai_text_output *output,libai_text_completion *completion)
+{
+    libai_text_completion next={0};
+    ide_provider_result result=IDE_PROVIDER_INVALID;
+    if (completion) *completion=next;
+    if (request && request->usage) *request->usage=(libai_token_usage){0};
+    if (request && request->error) *request->error=(ide_provider_error){IDE_PROVIDER_INVALID,0};
+    if (!completion || !output || libai_text_output_reset(output)) goto done;
+    if (!request || (request->operation!=IDE_PROVIDER_CHAT &&
+        request->operation!=IDE_PROVIDER_STREAM)) goto done;
+    ide_provider_request local=*request;
+    local.usage=&next.usage;
+    local.error=&next.error;
+    libai_text_completion_state state={.output=output};
+    result=ide_provider_execute(provider,&local,libai_text_completion_sink,&state);
+    if (ide_cancelled(request->cancel)) result=IDE_PROVIDER_CANCELLED;
+    if (result==IDE_PROVIDER_OK || result==IDE_PROVIDER_SINK) {
+        if (state.unicode.text.rejected) result=IDE_PROVIDER_PROTOCOL;
+        else if (result==IDE_PROVIDER_OK && output->meter.rejected) result=IDE_PROVIDER_SINK;
+    }
+    libai_utf8_metrics unicode={0};
+    if (result==IDE_PROVIDER_OK &&
+        (!libai_token_usage_valid(next.usage) ||
+         libai_utf8_meter_finish(&state.unicode,result,&unicode))) result=IDE_PROVIDER_PROTOCOL;
+    if (libai_text_output_finish(output,result,&next.output) &&
+        result==IDE_PROVIDER_OK) result=IDE_PROVIDER_PROTOCOL;
+    if (result==IDE_PROVIDER_OK) {
+        next.scalars=unicode.scalars;
+        if (!(next.usage.known & LIBAI_USAGE_INPUT)) next.usage.input=0;
+        if (!(next.usage.known & LIBAI_USAGE_OUTPUT)) next.usage.output=0;
+    }
+done:
+    if (result!=IDE_PROVIDER_OK) {
+        next.output=(libai_text_output_result){0};
+        next.scalars=0;
+        next.usage=(libai_token_usage){0};
+    }
+    next.error.code=result;
+    if (result!=IDE_PROVIDER_HTTP_STATUS) next.error.http_status=0;
+    if (completion) *completion=next;
+    if (request && request->usage) *request->usage=next.usage;
+    if (request && request->error) *request->error=next.error;
+    return result;
+}
 #endif
