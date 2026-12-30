@@ -39,12 +39,29 @@ static inline int libai_text_output_init(libai_text_output *output,
     return 0;
 }
 
+/* Capture and metering describe the same accepted stream. Metrics-only
+ * sessions have no capture configuration or capture state. */
+static inline int libai_text_output_valid(const libai_text_output *output)
+{
+    if (!output || output->initialized!=1u || !libai_text_meter_valid(&output->meter))
+        return 0;
+    const libai_text_capture *c=&output->capture;
+    if (!c->data) return !c->capacity && !c->length && !c->done && !c->rejected;
+    return libai_text_capture_valid(c) && c->length==output->meter.bytes &&
+        c->done==output->meter.done && c->rejected==output->meter.rejected;
+}
+
 /* Retain configuration and invalidate the preceding output view. The
  * application's observer is responsible for resetting its own state. */
 static inline int libai_text_output_reset(libai_text_output *output)
 {
-    if (!output || !output->initialized) return -1;
-    if (output->capture.data && libai_text_capture_reset(&output->capture)) return -1;
+    if (!output || output->initialized!=1u) return -1;
+    if (output->capture.data) {
+        if (libai_text_capture_reset(&output->capture)) return -1;
+    } else {
+        if (output->capture.capacity) return -1;
+        output->capture=(libai_text_capture){0};
+    }
     return libai_text_meter_reset(&output->meter);
 }
 
@@ -55,8 +72,9 @@ static inline int libai_text_output_sink(ide_provider_event event,
     ide_provider_text text,void *arg)
 {
     libai_text_output *output=arg;
-    if (!output || !output->initialized || output->meter.rejected) return -1;
-    if ((output->capture.data &&
+    if (!output || output->initialized!=1u) return -1;
+    if (!libai_text_output_valid(output) || output->meter.rejected ||
+        (output->capture.data &&
         libai_text_capture_sink(event,text,&output->capture)) ||
         libai_text_meter_sink(event,text,&output->meter) ||
         (output->observer &&
@@ -77,9 +95,9 @@ static inline int libai_text_output_finish(libai_text_output *output,
 {
     if (!out) return -1;
     *out=(libai_text_output_result){0};
-    if (!output || !output->initialized) return -1;
+    if (!output || output->initialized!=1u) return -1;
     libai_text_output_result completed={0};
-    int failed=libai_text_meter_finish(&output->meter,result,&completed.metrics);
+    int failed=!libai_text_output_valid(output) || libai_text_meter_finish(&output->meter,result,&completed.metrics);
     if (output->capture.data) {
         if (libai_text_capture_finish(&output->capture,
             failed?IDE_PROVIDER_FAILED:result,&completed.text))

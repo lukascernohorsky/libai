@@ -1334,3 +1334,21 @@ rejected accounting additions leave prior totals unchanged.
 ale hodnoty neměřených polí ignorují. Počítadlo textu před každou
 událostí a dokončením kontroluje platné příznaky a počty bajtů a LF.
 Neplatný stav vyžaduje reset; odmítnuté přidání nezmění dosavadní souhrn.
+
+Text capture validates the configured capacity, byte length, terminating
+NUL and boolean lifecycle flags before accepting or publishing data.
+A combined text-output session also requires the capture and meter byte
+counts and lifecycle flags to agree before every event and finish.
+Metrics-only sessions have no capture state. Invalid state cannot reach
+the live observer or publish a completed result. Reset recovers a
+configured session; invalid configuration requires initialization.
+Backing storage must remain valid and caller-owned throughout the
+operation, and embedded NUL bytes within content remain supported.
+
+**Česky:** Zachycení textu kontroluje kapacitu, délku, ukončovací NUL
+a logické příznaky. Kombinovaná relace kontroluje také soulad počtů
+bajtů a stavových příznaků obou sběračů. Relace pouze s metrikami
+nemá stav zachycení. Neplatný stav nepředá událost pozorovateli ani
+nezveřejní výsledek; po opravě konfigurace je nutná inicializace,
+jinak postačí reset. Vlastní buffer musí zůstat platný po celou
+operaci. Vnitřní nulové bajty jsou nadále podporovány.

@@ -15,6 +15,15 @@ typedef struct {
     unsigned done,rejected;
 } libai_text_capture;
 
+/* A configured capture must describe a complete buffer and boolean
+ * lifecycle state. The caller still owns valid backing storage. */
+static inline int libai_text_capture_valid(const libai_text_capture *capture)
+{
+    return capture && capture->data && capture->capacity &&
+        capture->done<=1u && capture->rejected<=1u &&
+        capture->length<capture->capacity && !capture->data[capture->length];
+}
+
 static inline int libai_text_capture_init(libai_text_capture *capture,
     char *buffer,size_t capacity)
 {
@@ -45,7 +54,7 @@ static inline int libai_text_capture_sink(ide_provider_event event,
 {
     libai_text_capture *capture=arg;
     if (!capture || !capture->data || !capture->capacity) return -1;
-    if (capture->rejected || capture->done || capture->length>=capture->capacity) {
+    if (!libai_text_capture_valid(capture) || capture->rejected || capture->done) {
         capture->rejected=1;
         return -1;
     }
@@ -74,8 +83,8 @@ static inline int libai_text_capture_finish(libai_text_capture *capture,
     if (!out) return -1;
     *out=(ide_provider_text){0};
     if (!capture || !capture->data || !capture->capacity) return -1;
-    if (result!=IDE_PROVIDER_OK || !capture->done || capture->rejected ||
-        capture->length>=capture->capacity) {
+    if (!libai_text_capture_valid(capture) || result!=IDE_PROVIDER_OK ||
+        !capture->done || capture->rejected) {
         capture->length=0;
         capture->data[0]='\0';
         capture->rejected=1;
