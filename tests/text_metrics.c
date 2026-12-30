@@ -65,8 +65,36 @@ static int refuse_content(ide_provider_event event,ide_provider_text text,void *
     if (event==IDE_PROVIDER_CONTENT) return -1;
     return libai_text_meter_sink(event,text,arg);
 }
+static void check_meter_states(void)
+{
+    unsigned possible[6][6][3]={0};
+    for (unsigned len=0;len<=5;++len) for(unsigned mask=0;mask<(1u<<len);++mask) {
+        unsigned breaks=0;
+        for (unsigned j=0;j<len;++j) breaks+=(mask>>j)&1u;
+        possible[len][breaks][len?((mask>>(len-1))&1u):0]=1;
+    }
+    for(unsigned b=0;b<=5;++b) for(unsigned l=0;l<=5;++l)
+    for(unsigned end=0;end<=2;++end) for(unsigned done=0;done<=2;++done)
+    for(unsigned rejected=0;rejected<=2;++rejected) {
+        libai_text_meter original={b,l,end,done,rejected};
+        libai_text_meter m=original; libai_text_metrics metric={0};
+        int open=possible[b][l][end] && !done && !rejected;
+        int complete=possible[b][l][end] && done==1 && !rejected;
+        assert((libai_text_meter_finish(&m,IDE_PROVIDER_OK,&metric)==0)==complete);
+        if (!complete) assert(!metric.bytes && !metric.line_breaks && !metric.lines && !metric.ends_with_lf);
+        assert((libai_text_meter_sink(IDE_PROVIDER_DONE,(ide_provider_text){0},&m)==0)==open);
+        if (open) assert(!libai_text_meter_finish(&m,IDE_PROVIDER_OK,&metric));
+        else assert(libai_text_meter_finish(&m,IDE_PROVIDER_OK,&metric)==-1);
+        m=original;
+        assert((libai_text_meter_sink(IDE_PROVIDER_CONTENT,(ide_provider_text){"x",1},&m)==0)==open);
+        if (open) assert(m.bytes==b+1u && m.line_breaks==l && !m.ends_with_lf);
+        else assert(m.bytes==b && m.line_breaks==l);
+    }
+}
+
 int main(void)
 {
+    check_meter_states();
     const char multilingual[]="Příliš žluťoučký kůň 🌍\r\nHello\nlast";
     const char binary[]={'a','\0','b','\n'};
     check("",0,0,0,0);

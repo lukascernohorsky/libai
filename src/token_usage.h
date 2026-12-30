@@ -5,12 +5,18 @@
 #include <stdint.h>
 enum { LIBAI_USAGE_INPUT=1u, LIBAI_USAGE_OUTPUT=2u };
 typedef struct { size_t input, output; unsigned known; } libai_token_usage;
+/* Only the two documented measurement bits are valid. Unknown values
+ * themselves are ignored; a measured zero is still a measurement. */
+static inline int libai_token_usage_valid(libai_token_usage usage)
+{
+    return !(usage.known & ~(LIBAI_USAGE_INPUT | LIBAI_USAGE_OUTPUT));
+}
 /* Unknown counts are distinct from measured zero. */
 static inline int libai_usage_total(libai_token_usage u,size_t *total)
 {
     if (!total) return -1;
     *total=0;
-    if ((u.known & 3u)!=3u || u.output>SIZE_MAX-u.input) return -1;
+    if (u.known!=(LIBAI_USAGE_INPUT | LIBAI_USAGE_OUTPUT) || u.output>SIZE_MAX-u.input) return -1;
     *total=u.input+u.output;
     return 0;
 }
@@ -30,7 +36,7 @@ static inline int libai_completion_uncached_input(const libai_completion_details
 {
     if(!out) return -1;
     *out=0;
-    if(!details || details->cached_input_known!=1u ||
+    if(!details || !libai_token_usage_valid(details->usage) || details->cached_input_known!=1u ||
         !(details->usage.known & LIBAI_USAGE_INPUT) || details->cached_input>details->usage.input) return -1;
     *out=details->usage.input-details->cached_input;
     return 0;
@@ -63,7 +69,7 @@ static inline int libai_usage_summary_valid(const libai_usage_summary *summary)
 static inline int libai_usage_summary_add(libai_usage_summary *summary,
     libai_token_usage usage)
 {
-    if (!libai_usage_summary_valid(summary) || summary->completions==SIZE_MAX) return -1;
+    if (!libai_usage_summary_valid(summary) || !libai_token_usage_valid(usage) || summary->completions==SIZE_MAX) return -1;
     if ((usage.known & LIBAI_USAGE_INPUT) &&
         usage.input>SIZE_MAX-summary->input_tokens) return -1;
     if ((usage.known & LIBAI_USAGE_OUTPUT) &&

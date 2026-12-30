@@ -21,6 +21,16 @@ typedef struct {
     unsigned ends_with_lf;
 } libai_text_metrics;
 
+/* Validate restored/caller-provided state using the same byte and LF
+ * invariants as a measured result, before every event and finish. */
+static inline int libai_text_meter_valid(const libai_text_meter *meter)
+{
+    return meter && meter->ends_with_lf<=1u && meter->done<=1u &&
+        meter->rejected<=1u && meter->line_breaks<=meter->bytes &&
+        (!meter->ends_with_lf || meter->line_breaks) &&
+        (meter->ends_with_lf || !meter->bytes || meter->line_breaks<meter->bytes);
+}
+
 static inline int libai_text_meter_reset(libai_text_meter *meter)
 {
     if (!meter) return -1;
@@ -33,7 +43,7 @@ static inline int libai_text_meter_sink(ide_provider_event event,
 {
     libai_text_meter *meter=arg;
     if (!meter) return -1;
-    if (meter->rejected || meter->done) {
+    if (!libai_text_meter_valid(meter) || meter->rejected || meter->done) {
         meter->rejected=1;
         return -1;
     }
@@ -42,7 +52,7 @@ static inline int libai_text_meter_sink(ide_provider_event event,
         return 0;
     }
     if (event!=IDE_PROVIDER_CONTENT || (!text.data && text.len) ||
-        text.len>SIZE_MAX-meter->bytes || meter->line_breaks>meter->bytes) {
+        text.len>SIZE_MAX-meter->bytes) {
         meter->rejected=1;
         return -1;
     }
@@ -61,10 +71,8 @@ static inline int libai_text_meter_finish(const libai_text_meter *meter,
 {
     if (!out) return -1;
     *out=(libai_text_metrics){0};
-    if (!meter || result!=IDE_PROVIDER_OK || !meter->done || meter->rejected ||
-        meter->line_breaks>meter->bytes ||
-        (meter->ends_with_lf && !meter->line_breaks) ||
-        (!meter->ends_with_lf && meter->bytes && meter->line_breaks==meter->bytes))
+    if (!libai_text_meter_valid(meter) || result!=IDE_PROVIDER_OK ||
+        !meter->done || meter->rejected)
         return -1;
     out->bytes=meter->bytes;
     out->line_breaks=meter->line_breaks;
@@ -176,7 +184,7 @@ static inline int libai_response_summary_add(libai_response_summary *s,
     const libai_completion_details *details)
 {
     if (!libai_response_summary_valid(s) || !details ||
-        (details->usage.known & ~(LIBAI_USAGE_INPUT | LIBAI_USAGE_OUTPUT)))
+        !libai_token_usage_valid(details->usage))
         return -1;
     libai_response_summary next=*s;
     if (libai_text_summary_add(&next.text,finish_status,m) ||

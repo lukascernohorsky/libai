@@ -1319,3 +1319,18 @@ a poskytovatelem vykázané tokeny a cache za shodné období. Neznámé
 Neúspěšné dokončení, neplatná data či přetečení nezmění ani jednu
 část souhrnu. Slučovat lze pouze nepřekrývající se období; sloučení
 struktury se sebou samou je odmítnuto.
+
+### Accounting input validation
+
+The low-level token totals, usage/cache summaries and unified response
+summary reject unknown measurement flag bits consistently. Values for
+unmeasured fields remain ignored; measured zero is still distinct.
+Caller-owned text-meter state must describe possible byte/LF counts
+and boolean flags before accepting any event (including DONE) or
+publishing completed metrics. Invalid state requires reset, and
+rejected accounting additions leave prior totals unchanged.
+
+**Česky:** Všechny souhrny odmítají neznámé příznaky měření tokenů,
+ale hodnoty neměřených polí ignorují. Počítadlo textu před každou
+událostí a dokončením kontroluje platné příznaky a počty bajtů a LF.
+Neplatný stav vyžaduje reset; odmítnuté přidání nezmění dosavadní souhrn.
