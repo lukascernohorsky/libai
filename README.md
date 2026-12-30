@@ -1488,3 +1488,24 @@ zůstávají obě části beze změny. Úplné tokenové součty poskytuje
 pokrytí jsou dostupné v části `usage`. Slučujte pouze nepřekrývající se
 období; identitu odpovědi, poskytovatele ani modelu knihovna neodvozuje a
 žádný požadavek neopakuje.
+
+### Retaining a completed response / Uchování dokončené odpovědi
+
+`LIBAI_HAVE_TEXT_COMPLETION_SNAPSHOT` exposes `libai_text_completion_snapshot()`.
+It copies a successfully captured response, exact metrics and reported token
+counts into independent caller storage before the collector is reset. It
+rechecks UTF-8 and length-delimited data (including embedded NUL) and returns
+distinct statuses for unavailable capture, invalid completion and insufficient
+capacity. A `NULL,0` buffer with an independent non-null destination queries
+required bytes including NUL. Destination and buffer are unchanged on refusal;
+all source and destination storage must be independent and valid while copying.
+No request is sent.
+
+`libai_text_completion_snapshot()` umožňuje uchovat dokončenou zachycenou
+odpověď v samostatném bufferu před resetem kolektoru, včetně přesných metrik
+a hlášených tokenů. Ověří UTF-8 a data s explicitní délkou včetně vloženého NUL;
+rozliší nezachycený text, neplatný výsledek a nedostatečnou kapacitu.
+Voláním s `NULL,0` a samostatnou cílovou strukturou zjistíte počet bajtů
+včetně závěrečného NUL. Při odmítnutí zůstanou cílová struktura i buffer
+nezměněny; zdrojová a cílová úložiště musí být nezávislá a platná při
+kopírování. Funkce neposílá žádný požadavek.

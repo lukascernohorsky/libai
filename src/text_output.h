@@ -259,4 +259,57 @@ static inline int libai_text_completion_summary_merge(
     *destination=next;
     return 0;
 }
+
+#define LIBAI_HAVE_TEXT_COMPLETION_SNAPSHOT 1
+typedef enum {
+    LIBAI_TEXT_SNAPSHOT_OK, LIBAI_TEXT_SNAPSHOT_INVALID,
+    LIBAI_TEXT_SNAPSHOT_UNCAPTURED, LIBAI_TEXT_SNAPSHOT_SHORT
+} libai_text_snapshot_status;
+
+/* Retain a successful completion independently of its reusable collector.
+ * Call while source->output.text references live readable bytes. Source
+ * including its captured bytes, destination, buffer and optional required
+ * storage must be independent. Destination and buffer are unchanged on
+ * refusal. NULL,0 with an independent destination queries capacity including
+ * a convenience NUL; required is zero on invalid/uncaptured completion.
+ * No request dispatch; the destination borrows only the supplied buffer. */
+static inline libai_text_snapshot_status libai_text_completion_snapshot(
+    ide_provider_result result,const libai_text_completion *source,
+    char *buffer,size_t capacity,libai_text_completion *destination,size_t *required)
+{
+    if (required) *required=0;
+    if (result!=IDE_PROVIDER_OK || !source || !destination || source==destination ||
+        (!buffer && capacity) || source->error.code!=IDE_PROVIDER_OK ||
+        source->error.http_status || source->output.has_text>1u ||
+        !libai_token_usage_valid(source->usage))
+        return LIBAI_TEXT_SNAPSHOT_INVALID;
+    const libai_text_output_result *o=&source->output;
+    const libai_utf8_metrics declared={o->metrics,source->scalars};
+    if (!libai_utf8_metrics_valid(&declared)) return LIBAI_TEXT_SNAPSHOT_INVALID;
+    if (!o->has_text) return (o->text.data || o->text.len)?
+        LIBAI_TEXT_SNAPSHOT_INVALID:LIBAI_TEXT_SNAPSHOT_UNCAPTURED;
+    if (!o->text.data || o->text.len!=o->metrics.bytes || o->text.len==SIZE_MAX)
+        return LIBAI_TEXT_SNAPSHOT_INVALID;
+    libai_utf8_meter meter={0};
+    libai_utf8_metrics measured;
+    if (libai_utf8_meter_sink(IDE_PROVIDER_CONTENT,o->text,&meter) ||
+        libai_utf8_meter_sink(IDE_PROVIDER_DONE,(ide_provider_text){0},&meter) ||
+        libai_utf8_meter_finish(&meter,IDE_PROVIDER_OK,&measured) ||
+        measured.scalars!=declared.scalars || measured.text.bytes!=declared.text.bytes ||
+        measured.text.lines!=declared.text.lines ||
+        measured.text.line_breaks!=declared.text.line_breaks ||
+        measured.text.ends_with_lf!=declared.text.ends_with_lf)
+        return LIBAI_TEXT_SNAPSHOT_INVALID;
+    const size_t need=o->text.len+1;
+    if (required) *required=need;
+    if (capacity<need) return LIBAI_TEXT_SNAPSHOT_SHORT;
+    libai_text_completion next=*source;
+    if (!(next.usage.known & LIBAI_USAGE_INPUT)) next.usage.input=0;
+    if (!(next.usage.known & LIBAI_USAGE_OUTPUT)) next.usage.output=0;
+    if (o->text.len) memcpy(buffer,o->text.data,o->text.len);
+    buffer[o->text.len]='\0';
+    next.output.text.data=buffer;
+    *destination=next;
+    return LIBAI_TEXT_SNAPSHOT_OK;
+}
 #endif

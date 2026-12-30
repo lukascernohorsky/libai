@@ -171,5 +171,36 @@ int main(void)
     assert(libai_text_completion_summary_merge(&day,&old_day));
     assert(!memcmp(&before,&day,sizeof day));
 
+    char retained[5]={'X','X','X','X','X'};
+    libai_text_completion snapshot={0};
+    size_t needed=0;
+    assert(libai_text_completion_snapshot(IDE_PROVIDER_OK,&good,NULL,0,&snapshot,&needed)==LIBAI_TEXT_SNAPSHOT_SHORT && needed==5);
+    assert(!snapshot.output.has_text && retained[0]=='X');
+    assert(libai_text_completion_snapshot(IDE_PROVIDER_OK,&good,retained,4,&snapshot,&needed)==LIBAI_TEXT_SNAPSHOT_SHORT && needed==5);
+    assert(retained[0]=='X' && retained[4]=='X' && !snapshot.output.has_text);
+    assert(libai_text_completion_snapshot(IDE_PROVIDER_OK,&good,retained,sizeof retained,&snapshot,&needed)==LIBAI_TEXT_SNAPSHOT_OK);
+    assert(snapshot.output.text.data==retained && snapshot.output.text.len==4 && snapshot.scalars==3 && snapshot.usage.input==42 && !memcmp(retained,"A\xc4\x8d\n",5));
+    const libai_text_completion copy_before=snapshot;
+    libai_text_completion altered=good;
+    altered.scalars=4;
+    assert(libai_text_completion_snapshot(IDE_PROVIDER_OK,&altered,retained,sizeof retained,&snapshot,&needed)==LIBAI_TEXT_SNAPSHOT_INVALID && !needed);
+    altered=good; altered.output.text=(ide_provider_text){"A\xff\x8d\n",4};
+    assert(libai_text_completion_snapshot(IDE_PROVIDER_OK,&altered,retained,sizeof retained,&snapshot,&needed)==LIBAI_TEXT_SNAPSHOT_INVALID);
+    altered=good; altered.output.has_text=0; altered.output.text=(ide_provider_text){0};
+    assert(libai_text_completion_snapshot(IDE_PROVIDER_OK,&altered,retained,sizeof retained,&snapshot,&needed)==LIBAI_TEXT_SNAPSHOT_UNCAPTURED);
+    assert(libai_text_completion_snapshot(IDE_PROVIDER_REMOTE,&good,retained,sizeof retained,&snapshot,&needed)==LIBAI_TEXT_SNAPSHOT_INVALID);
+    assert(libai_text_completion_snapshot(IDE_PROVIDER_OK,&good,NULL,sizeof retained,&snapshot,&needed)==LIBAI_TEXT_SNAPSHOT_INVALID);
+    assert(libai_text_completion_snapshot(IDE_PROVIDER_OK,&good,retained,sizeof retained,NULL,&needed)==LIBAI_TEXT_SNAPSHOT_INVALID);
+    assert(!memcmp(&copy_before,&snapshot,sizeof snapshot) && !memcmp(retained,"A\xc4\x8d\n",5));
+    f.scenario=3;
+    assert(libai_text_completion_execute(&p,&q,&output,&completion)==IDE_PROVIDER_REMOTE);
+    assert(libai_text_completion_snapshot(IDE_PROVIDER_REMOTE,&completion,retained,sizeof retained,&snapshot,&needed)==LIBAI_TEXT_SNAPSHOT_INVALID);
+    assert(!memcmp(&copy_before,&snapshot,sizeof snapshot) && !memcmp(retained,"A\xc4\x8d\n",5));
+    f.scenario=9;
+    assert(libai_text_completion_execute(&p,&q,&output,&completion)==IDE_PROVIDER_OK);
+    assert(libai_text_completion_snapshot(IDE_PROVIDER_OK,&completion,retained,sizeof retained,&snapshot,&needed)==LIBAI_TEXT_SNAPSHOT_OK && needed==1 && !retained[0] && snapshot.output.has_text && !snapshot.output.text.len);
+    /* Length-delimited data, including an embedded NUL. */
+    altered=(libai_text_completion){.output={.text={"a\0b",3},.metrics={3,0,1,0},.has_text=1},.scalars=3};
+    assert(libai_text_completion_snapshot(IDE_PROVIDER_OK,&altered,retained,sizeof retained,&snapshot,&needed)==LIBAI_TEXT_SNAPSHOT_OK && needed==4 && !memcmp(retained,"a\0b\0",4));
     return 0;
 }

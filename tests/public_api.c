@@ -388,5 +388,10 @@ int main(void)
         libai_text_completion_summary_add(&combined,IDE_PROVIDER_INVALID,&completed) != -1 ||
         combined.usage.completions!=1)
         return 126;
+    char saved[4]; size_t required=0; libai_text_completion stored={0};
+    if (!LIBAI_HAVE_TEXT_COMPLETION_SNAPSHOT ||
+        libai_text_completion_snapshot(result,&completed,saved,sizeof saved,&stored,&required)!=LIBAI_TEXT_SNAPSHOT_OK ||
+        required!=3 || stored.output.text.data!=saved || stored.output.text.len!=2 || stored.scalars!=1 ||
+        memcmp(saved,"\xc4\x8d",3) || libai_text_output_reset(&output) || memcmp(saved,"\xc4\x8d",3)) return 127;
     return ide_provider_result_message(IDE_PROVIDER_OK) == NULL;
 }
