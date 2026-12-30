@@ -1444,3 +1444,47 @@ nezmění stav při chybě. Nepřekrývání zpráv zajišťuje volající.
 `LIBAI_HAVE_TEXT_COMPLETION_EXECUTE` exposes `libai_text_completion_execute` for one explicitly requested chat or stream through the configured provider. It combines complete UTF-8 scalar counts, byte/line metrics, optional capture and provider-reported token counts. A live observer can receive provisional fragments; an incomplete or failed response publishes no final content or statistics. No retry or fallback is implicit. Unicode scalars are neither grapheme clusters nor model tokens.
 
 `LIBAI_HAVE_TEXT_COMPLETION_EXECUTE` poskytuje `libai_text_completion_execute`: jeden explicitní požadavek na chat nebo stream přes zvoleného poskytovatele, společné konečné metriky UTF-8, volitelný text a tokeny hlášené poskytovatelem. Průběžný pozorovatel může získat dílčí fragmenty; při selhání se konečný obsah ani statistiky nezveřejní. Bez automatického opakování a záložního poskytovatele. Počet Unicode skalárů není počet grafémů ani modelových tokenů.
+
+### Accounting for completed text / Účtování dokončených odpovědí
+
+With `LIBAI_HAVE_TEXT_COMPLETION_SUMMARY`, applications can keep one
+caller-owned `libai_text_completion_summary` for a local reporting period.
+It records exactly the same successful responses in its `unicode` and
+`usage` halves. For example, after the application's explicit request:
+
+```c
+libai_text_completion_summary period = {0};
+/* output is initialized with libai_text_output_init(). */
+libai_text_completion result;
+ide_provider_result status =
+    libai_text_completion_execute(provider, request, &output, &result);
+if (status == IDE_PROVIDER_OK &&
+    libai_text_completion_summary_add(&period, status, &result) != 0) {
+    /* Keep the completion, but report failure to account for it. */
+}
+```
+
+Record each completion once, before resetting the collector. Always pass the
+actual return status; a zero-initialized result alone is not proof of success.
+Neither text nor token values from failed responses are counted. The period
+retains no borrowed text, and adding or merging a malformed or overflowing
+result leaves both halves unchanged. An empty successful response still
+counts as one completion. `libai_usage_summary_complete(&period.usage, ...)`
+reports fully measured fields; partial totals and measured completion counts
+remain available in the usage half. Merge only independent, nonoverlapping
+periods with `libai_text_completion_summary_merge()`. No identity,
+provider equality, token estimates, or request replay is inferred. Separate
+periods by provider/model if those distinctions matter to the application.
+
+**Česky:** `LIBAI_HAVE_TEXT_COMPLETION_SUMMARY` umožňuje aplikaci uchovávat
+jeden vlastní, nulově inicializovaný `libai_text_completion_summary` za
+zvolené období. Části `unicode` a `usage` počítají stejné úspěšně
+dokončené odpovědi. Každý výsledek přidejte právě jednou, před resetem
+kolektoru, a předejte skutečný návratový kód volání; samotná nulová struktura
+nedokazuje úspěch. Neúspěšné odpovědi se nezapočtou, prázdná úspěšná odpověď
+se počítá. Souhrn neukládá samotný text. Při neplatném vstupu či přetečení
+zůstávají obě části beze změny. Úplné tokenové součty poskytuje
+`libai_usage_summary_complete(&period.usage, ...)`, dílčí měření i jejich
+pokrytí jsou dostupné v části `usage`. Slučujte pouze nepřekrývající se
+období; identitu odpovědi, poskytovatele ani modelu knihovna neodvozuje a
+žádný požadavek neopakuje.

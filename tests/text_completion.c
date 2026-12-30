@@ -1,5 +1,9 @@
 /* SPDX-License-Identifier: Apache-2.0 */
+#ifdef LIBAI_TEST_INSTALLED_HEADERS
+#include <libai/libai.h>
+#else
 #include "libai.h"
+#endif
 #include <assert.h>
 typedef struct { unsigned scenario,calls,events; ide_cancel *cancel; } fixture;
 static int observer(ide_provider_event event,ide_provider_text text,void *arg)
@@ -41,6 +45,7 @@ int main(void)
         .messages=&message,.count=1,.error=&completion.error,.usage=&completion.usage};
     char buffer[5];
     libai_text_output output;
+    libai_text_completion_summary total={0};
     const ide_provider_result expected[]={IDE_PROVIDER_OK,IDE_PROVIDER_PROTOCOL,
         IDE_PROVIDER_PROTOCOL,IDE_PROVIDER_REMOTE,IDE_PROVIDER_HTTP_STATUS,
         IDE_PROVIDER_SINK,IDE_PROVIDER_CANCELLED,IDE_PROVIDER_PROTOCOL,
@@ -54,7 +59,11 @@ int main(void)
             f.cancel=&cancel;
             q.cancel=&cancel;
             f.events=0;
-            assert(libai_text_completion_execute(&p,&q,&output,&completion)==expected[f.scenario]);
+            ide_provider_result result=libai_text_completion_execute(&p,&q,&output,&completion);
+            assert(result==expected[f.scenario]);
+            const libai_text_completion_summary before=total;
+            assert(libai_text_completion_summary_add(&total,result,&completion)==(result==IDE_PROVIDER_OK?0:-1));
+            if (result!=IDE_PROVIDER_OK) assert(!memcmp(&before,&total,sizeof total));
             assert(completion.error.code==expected[f.scenario]);
             assert(completion.error.http_status==(f.scenario==4?429:0));
             if (expected[f.scenario]!=IDE_PROVIDER_OK) {
@@ -77,6 +86,15 @@ int main(void)
         }
     }
     assert(f.calls==40);
+    assert(libai_text_completion_summary_valid(&total));
+    assert(total.unicode.text.completions==12 && total.unicode.text.empty_completions==4 &&
+        total.unicode.text.bytes==32 && total.unicode.text.lines==8 &&
+        total.unicode.scalars==24);
+    assert(total.usage.completions==12 && total.usage.input_measured==8 &&
+        total.usage.output_measured==4 && total.usage.input_tokens==168 &&
+        total.usage.output_tokens==28);
+    libai_token_usage complete;
+    assert(!libai_usage_summary_complete(&total.usage,&complete) && !complete.known);
     q.cancel=NULL;
     f.scenario=0;
     assert(!libai_text_output_init(&output,buffer,4,NULL,NULL));
@@ -92,5 +110,66 @@ int main(void)
     assert(!libai_text_output_init(&output,buffer,sizeof buffer,NULL,NULL));
     assert(libai_text_completion_execute(&p,&q,&output,&completion)==IDE_PROVIDER_OK);
     assert(error.code==IDE_PROVIDER_OK && !error.http_status && usage.input==42 && usage.output==7 && usage.known==3);
+
+    /* Disjoint period, true captured response and known token counts. */
+    libai_text_completion_summary day={0};
+    assert(!libai_text_completion_summary_add(&day,IDE_PROVIDER_OK,&completion));
+    assert(!libai_usage_summary_complete(&day.usage,&complete) && complete.known==3);
+    const libai_text_completion_summary old_day=day;
+    assert(!libai_text_completion_summary_merge(&total,&day));
+    assert(total.unicode.text.completions==13 && total.unicode.text.bytes==36 &&
+        total.unicode.scalars==27 && total.usage.input_tokens==210);
+    assert(!memcmp(&old_day,&day,sizeof day));
+    libai_text_completion_summary before=total;
+    libai_text_completion_summary empty={0};
+    assert(!libai_text_completion_summary_merge(&total,&empty));
+    assert(!memcmp(&before,&total,sizeof total));
+    assert(libai_text_completion_summary_merge(&total,&total));
+    assert(!memcmp(&before,&total,sizeof total));
+
+    /* Invalid status, view shape, UTF-8 count, usage mask, and mixed periods. */
+    const libai_text_completion good=completion;
+    assert(libai_text_completion_summary_add(NULL,IDE_PROVIDER_OK,&good));
+    assert(libai_text_completion_summary_add(&total,IDE_PROVIDER_OK,NULL));
+    for (unsigned i=0;i<8;i++) {
+        completion=good;
+        switch(i) {
+        case 0: completion.error.code=IDE_PROVIDER_PROTOCOL; break;
+        case 1: completion.error.http_status=200; break;
+        case 2: completion.output.has_text=2; break;
+        case 3: completion.output.text.data=NULL; break;
+        case 4: completion.output.text.len--; break;
+        case 5: completion.output.has_text=0; break;
+        case 6: completion.scalars=0; break;
+        default: completion.usage.known=4; break;
+        }
+        assert(libai_text_completion_summary_add(&total,IDE_PROVIDER_OK,&completion));
+        assert(!memcmp(&before,&total,sizeof total));
+    }
+    day.usage.completions++;
+    assert(!libai_text_completion_summary_valid(&day));
+    assert(libai_text_completion_summary_merge(&total,&day));
+    assert(!memcmp(&before,&total,sizeof total));
+    assert(!libai_text_completion_summary_valid(NULL));
+    /* Ensure overflow after the first half would succeed is atomic. */
+    day=old_day;
+    day.usage.input_tokens=SIZE_MAX;
+    before=day;
+    assert(libai_text_completion_summary_add(&day,IDE_PROVIDER_OK,&good));
+    assert(!memcmp(&before,&day,sizeof day));
+    assert(libai_text_completion_summary_merge(&day,&old_day));
+    assert(!memcmp(&before,&day,sizeof day));
+
+    /* A large, internally consistent text count can fail first-half merge. */
+    day=(libai_text_completion_summary){.unicode={.text={.completions=1,
+        .lf_terminated=1,.bytes=SIZE_MAX,.line_breaks=SIZE_MAX,.lines=SIZE_MAX},
+        .scalars=SIZE_MAX},.usage={.completions=1}};
+    assert(libai_text_completion_summary_valid(&day));
+    before=day;
+    assert(libai_text_completion_summary_add(&day,IDE_PROVIDER_OK,&good));
+    assert(!memcmp(&before,&day,sizeof day));
+    assert(libai_text_completion_summary_merge(&day,&old_day));
+    assert(!memcmp(&before,&day,sizeof day));
+
     return 0;
 }

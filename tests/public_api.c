@@ -38,6 +38,17 @@ static int model_sink(ide_provider_event event,ide_provider_text text,void *arg)
     ++*count;
     return 0;
 }
+static ide_provider_result completion_reply(void *arg,
+    const ide_provider_request *request,ide_provider_sink sink,void *context)
+{
+    size_t *calls=arg;
+    ++*calls;
+    *request->usage=(libai_token_usage){5,2,LIBAI_USAGE_INPUT|LIBAI_USAGE_OUTPUT};
+    if (sink(IDE_PROVIDER_CONTENT,(ide_provider_text){"\xc4",1},context) ||
+        sink(IDE_PROVIDER_CONTENT,(ide_provider_text){"\x8d",1},context) ||
+        sink(IDE_PROVIDER_DONE,(ide_provider_text){0},context)) return IDE_PROVIDER_SINK;
+    return IDE_PROVIDER_OK;
+}
 int main(void)
 {
     ide_provider_request req = {0};
@@ -357,5 +368,25 @@ int main(void)
         completed.output.has_text || completed.scalars || completed.usage.known ||
         completed.error.code!=IDE_PROVIDER_INVALID)
         return 124;
+    size_t completion_calls=0;
+    ide_provider local={.context=&completion_calls,.chat=completion_reply};
+    const ide_provider_message completion_message={IDE_PROVIDER_USER,{"hi",2}};
+    ide_provider_request explicit_request={.operation=IDE_PROVIDER_CHAT,
+        .model={"local",5},.messages=&completion_message,.count=1};
+    libai_text_completion_summary period={0},combined={0};
+    if (!LIBAI_HAVE_TEXT_COMPLETION_SUMMARY ||
+        libai_text_output_init(&output,captured,sizeof captured,NULL,NULL))
+        return 125;
+    const ide_provider_result result=libai_text_completion_execute(&local,
+        &explicit_request,&output,&completed);
+    if (result!=IDE_PROVIDER_OK || completion_calls!=1 ||
+        libai_text_completion_summary_add(&period,result,&completed) ||
+        libai_text_completion_summary_merge(&combined,&period) ||
+        combined.unicode.text.completions!=1 || combined.unicode.text.bytes!=2 ||
+        combined.unicode.scalars!=1 || combined.usage.input_tokens!=5 ||
+        combined.usage.output_tokens!=2 ||
+        libai_text_completion_summary_add(&combined,IDE_PROVIDER_INVALID,&completed) != -1 ||
+        combined.usage.completions!=1)
+        return 126;
     return ide_provider_result_message(IDE_PROVIDER_OK) == NULL;
 }

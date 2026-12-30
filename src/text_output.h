@@ -193,4 +193,70 @@ done:
     if (request && request->error) *request->error=next.error;
     return result;
 }
+
+#define LIBAI_HAVE_TEXT_COMPLETION_SUMMARY 1
+/* A caller-owned, zero-initialized period containing the same successful
+ * completions in both halves. Accounting never retains response text. */
+typedef struct {
+    libai_utf8_summary unicode;
+    libai_usage_summary usage;
+} libai_text_completion_summary;
+
+static inline int libai_text_completion_summary_valid(
+    const libai_text_completion_summary *summary)
+{
+    return summary && libai_utf8_summary_valid(&summary->unicode) &&
+        libai_usage_summary_valid(&summary->usage) &&
+        summary->unicode.text.completions==summary->usage.completions;
+}
+
+/* Supply the actual execute return value, not just the error field (a
+ * zero-initialized completion is not evidence that a call succeeded).
+ * Consume each successful result once before resetting its collector.
+ * Validate the borrowed view's shape, but do not read its data. Unknown
+ * token counts remain distinct from measured zero. Commit both halves
+ * or neither; malformed input and arithmetic overflow leave the prior
+ * period unchanged. */
+static inline int libai_text_completion_summary_add(
+    libai_text_completion_summary *summary,ide_provider_result result,
+    const libai_text_completion *completion)
+{
+    if (!libai_text_completion_summary_valid(summary) ||
+        result!=IDE_PROVIDER_OK || !completion ||
+        completion->error.code!=IDE_PROVIDER_OK ||
+        completion->error.http_status || completion->output.has_text>1u)
+        return -1;
+    const libai_text_output_result *output=&completion->output;
+    if (output->has_text) {
+        if (!output->text.data || output->text.len!=output->metrics.bytes)
+            return -1;
+    } else if (output->text.data || output->text.len) return -1;
+    const libai_utf8_metrics metrics={output->metrics,completion->scalars};
+    libai_text_completion_summary next=*summary;
+    if (libai_utf8_summary_add(&next.unicode,0,&metrics) ||
+        libai_usage_summary_add(&next.usage,completion->usage) ||
+        !libai_text_completion_summary_valid(&next))
+        return -1;
+    *summary=next;
+    return 0;
+}
+
+/* Merge disjoint periods only. No completion identity or provider identity
+ * is inferred. The source remains unchanged; neither half changes if
+ * the merge cannot be represented, including on self-merge. */
+static inline int libai_text_completion_summary_merge(
+    libai_text_completion_summary *destination,
+    const libai_text_completion_summary *source)
+{
+    if (!libai_text_completion_summary_valid(destination) ||
+        !libai_text_completion_summary_valid(source) || destination==source)
+        return -1;
+    libai_text_completion_summary next=*destination;
+    if (libai_utf8_summary_merge(&next.unicode,&source->unicode) ||
+        libai_usage_summary_merge(&next.usage,&source->usage) ||
+        !libai_text_completion_summary_valid(&next))
+        return -1;
+    *destination=next;
+    return 0;
+}
 #endif
