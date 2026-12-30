@@ -1352,3 +1352,28 @@ nemá stav zachycení. Neplatný stav nepředá událost pozorovateli ani
 nezveřejní výsledek; po opravě konfigurace je nutná inicializace,
 jinak postačí reset. Vlastní buffer musí zůstat platný po celou
 operaci. Vnitřní nulové bajty jsou nadále podporovány.
+
+### Context observations and calibration periods
+
+Context reports, append planning, session observations and calibration
+use the same defined token measurement flags as usage summaries. Unknown
+count fields remain ignored. Invalid flags return an error before a
+session's runtime or usage is replaced; report and plan outputs are
+cleared on rejection. Restored calibration periods must have at least
+one measured text byte per sample (and no accumulated totals when
+empty). `libai_context_calibration_merge()` combines independent periods
+for the same model and comparable prompt format, preserving the summed
+token/byte ratio rather than averaging per-period estimates. Empty
+periods are the identity; invalid, self-merge or overflowing
+input fails without changing either period. The caller must establish
+model/format identity and avoid overlapping observations.
+
+**Česky:** Přehled kontextu, plánování a kalibrace kontrolují stejné
+příznaky měření tokenů jako ostatní souhrny. Neplatný příznak nezmění
+stav relace ani pozorované runtime okno; odmítnuté výstupy se vynulují.
+Obnovená kalibrace musí mít alespoň jeden bajt na vzorek, prázdná nesmí
+obsahovat naměřené součty. `libai_context_calibration_merge()` slučuje
+nezávislá období stejného modelu a srovnatelného formátu promptu, přičemž
+zachovává vážený poměr tokenů k bajtům. Přetečení, neplatný stav či
+sloučení se sebou nemění žádné období. Kontrola nepřekrývání a identity
+modelu nebo formátu zůstává na volajícím.

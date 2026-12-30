@@ -58,6 +58,7 @@ static inline int libai_context_make_report(libai_context_metadata metadata,
 {
     if (!out) return -1;
     *out=(libai_context_report){0};
+    if (!libai_token_usage_valid(usage)) return -1;
     out->runtime_status=libai_context_runtime_status(metadata);
     libai_model_context context=libai_context_reported_model(metadata);
     out->effective_capacity=libai_model_context_effective(context);
@@ -101,6 +102,7 @@ static inline int libai_context_plan_append(libai_context_metadata metadata,
 {
     if (!out) return -1;
     *out=(libai_context_append_plan){0};
+    if (!libai_token_usage_valid(usage)) return -1;
     size_t capacity=libai_model_context_effective(libai_context_reported_model(metadata));
     if (!capacity) return 0;
     if (reserve>=capacity) {

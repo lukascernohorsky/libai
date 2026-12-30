@@ -113,6 +113,14 @@ typedef struct {
     size_t samples,text_bytes,input_tokens;
 } libai_context_calibration;
 
+/* Every incorporated sample has at least one text byte. An empty
+ * calibration has no observations or accumulated measurements. */
+static inline int libai_context_calibration_valid(const libai_context_calibration *cal)
+{
+    return cal && cal->samples<=cal->text_bytes &&
+        (cal->samples || (!cal->text_bytes && !cal->input_tokens));
+}
+
 /* Return 1 when a sample is incorporated, 0 when a measurement is
  * unavailable or the sample contains no text, and -1 for invalid input
  * or unrepresentable cumulative counts. Only measured input counts are
@@ -121,7 +129,7 @@ typedef struct {
 static inline int libai_context_calibration_observe(libai_context_calibration *cal,
     size_t text_bytes,libai_token_usage usage)
 {
-    if (!cal) return -1;
+    if (!libai_context_calibration_valid(cal) || !libai_token_usage_valid(usage)) return -1;
     if (!(usage.known & LIBAI_USAGE_INPUT) || !text_bytes) return 0;
     if (cal->samples==SIZE_MAX || text_bytes>SIZE_MAX-cal->text_bytes ||
         usage.input>SIZE_MAX-cal->input_tokens) return -1;
@@ -141,7 +149,24 @@ static inline int libai_context_calibration_estimate(
 {
     if (!out) return -1;
     *out=0;
-    if (!cal || !cal->samples) return -1;
+    if (!libai_context_calibration_valid(cal) || !cal->samples) return -1;
     return libai_estimate_calibrated(text_bytes,cal->text_bytes,cal->input_tokens,out);
+}
+#define LIBAI_HAVE_CONTEXT_CALIBRATION_MERGE 1
+/* Combine independent observations of the same model and comparable
+ * prompt format. Do not merge overlapping observations. A zero period
+ * is the identity. Source and rejected destination remain unchanged. */
+static inline int libai_context_calibration_merge(libai_context_calibration *destination,
+    const libai_context_calibration *source)
+{
+    if (!libai_context_calibration_valid(destination) ||
+        !libai_context_calibration_valid(source) || destination==source ||
+        source->samples>SIZE_MAX-destination->samples ||
+        source->text_bytes>SIZE_MAX-destination->text_bytes ||
+        source->input_tokens>SIZE_MAX-destination->input_tokens) return -1;
+    destination->samples+=source->samples;
+    destination->text_bytes+=source->text_bytes;
+    destination->input_tokens+=source->input_tokens;
+    return 0;
 }
 #endif
