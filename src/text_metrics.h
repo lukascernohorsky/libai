@@ -211,4 +211,179 @@ static inline int libai_response_summary_merge(libai_response_summary *s,
     *s=next;
     return 0;
 }
+
+#define LIBAI_HAVE_UTF8_METRICS 1
+/* Opt-in strict UTF-8 scalar measurement, not a grapheme or token count.
+ * A zero-initialized meter accepts arbitrary byte fragmentation. Incomplete
+ * scalars remain provisional; malformed UTF-8 rejects the whole operation.
+ * Existing byte/LF accounting remains independent of text encoding. */
+typedef struct {
+    libai_text_meter text;
+    size_t scalars;
+    unsigned partial,pending,lower,upper;
+} libai_utf8_meter;
+
+typedef struct {
+    libai_text_metrics text;
+    size_t scalars;
+} libai_utf8_metrics;
+
+/* Each LF consumes one byte and one scalar; all remaining scalars take
+ * between one and four bytes. Subtraction/division avoids multiplication
+ * overflow even for restored large totals. */
+static inline int libai_utf8_counts_valid(size_t bytes,size_t breaks,size_t scalars)
+{
+    if (breaks>scalars || scalars>bytes) return 0;
+    bytes-=breaks;
+    scalars-=breaks;
+    return bytes/4+(bytes%4!=0)<=scalars;
+}
+
+static inline int libai_utf8_meter_valid(const libai_utf8_meter *meter)
+{
+    if (!meter || !libai_text_meter_valid(&meter->text) ||
+        meter->partial>3u || meter->pending>3u ||
+        meter->partial>meter->text.bytes ||
+        meter->text.line_breaks>meter->text.bytes-meter->partial ||
+        !libai_utf8_counts_valid(meter->text.bytes-meter->partial,
+            meter->text.line_breaks,meter->scalars)) return 0;
+    if (!meter->pending)
+        return !meter->partial && !meter->lower && !meter->upper;
+    if (!meter->partial || meter->partial+meter->pending>4u ||
+        meter->text.done || meter->text.ends_with_lf) return 0;
+    if (meter->lower==0x80u && meter->upper==0xbfu) return 1;
+    if (meter->partial!=1u) return 0;
+    if (meter->pending==2u)
+        return (meter->lower==0xa0u && meter->upper==0xbfu) ||
+            (meter->lower==0x80u && meter->upper==0x9fu);
+    if (meter->pending==3u)
+        return (meter->lower==0x90u && meter->upper==0xbfu) ||
+            (meter->lower==0x80u && meter->upper==0x8fu);
+    return 0;
+}
+
+static inline int libai_utf8_meter_reset(libai_utf8_meter *meter)
+{
+    if (!meter) return -1;
+    *meter=(libai_utf8_meter){0};
+    return 0;
+}
+
+/* Validate all bytes in an event before incorporating it. Reject overlong
+ * encodings, surrogates, out-of-range scalars and unfinished sequences at
+ * DONE. Embedded NUL is a valid scalar. No normalization is performed. */
+static inline int libai_utf8_meter_sink(ide_provider_event event,
+    ide_provider_text text,void *arg)
+{
+    libai_utf8_meter *meter=arg;
+    if (!meter) return -1;
+    if (!libai_utf8_meter_valid(meter) || meter->text.done || meter->text.rejected ||
+        (!text.data && text.len) || text.len>SIZE_MAX-meter->text.bytes)
+        goto reject;
+    libai_utf8_meter next=*meter;
+    if (event==IDE_PROVIDER_DONE) {
+        if (next.pending || text.len) goto reject;
+    } else if (event==IDE_PROVIDER_CONTENT) {
+        for (size_t i=0;i<text.len;++i) {
+            unsigned ch=(unsigned char)text.data[i];
+            if (next.pending) {
+                if (ch<next.lower || ch>next.upper) goto reject;
+                if (--next.pending) {
+                    ++next.partial;
+                    next.lower=0x80u;
+                    next.upper=0xbfu;
+                } else {
+                    next.partial=next.lower=next.upper=0;
+                    ++next.scalars;
+                }
+            } else if (ch<=0x7fu) {
+                ++next.scalars;
+            } else {
+                next.partial=1;
+                next.lower=0x80u;
+                next.upper=0xbfu;
+                if (ch>=0xc2u && ch<=0xdfu) next.pending=1;
+                else if (ch>=0xe0u && ch<=0xefu) {
+                    next.pending=2;
+                    if (ch==0xe0u) next.lower=0xa0u;
+                    if (ch==0xedu) next.upper=0x9fu;
+                } else if (ch>=0xf0u && ch<=0xf4u) {
+                    next.pending=3;
+                    if (ch==0xf0u) next.lower=0x90u;
+                    if (ch==0xf4u) next.upper=0x8fu;
+                } else goto reject;
+            }
+        }
+    } else goto reject;
+    if (libai_text_meter_sink(event,text,&next.text)) goto reject;
+    *meter=next;
+    return 0;
+reject:
+    meter->text.rejected=1;
+    return -1;
+}
+
+static inline int libai_utf8_metrics_valid(const libai_utf8_metrics *metrics)
+{
+    return metrics && libai_text_metrics_valid(&metrics->text) &&
+        libai_utf8_counts_valid(metrics->text.bytes,metrics->text.line_breaks,
+            metrics->scalars);
+}
+
+static inline int libai_utf8_meter_finish(const libai_utf8_meter *meter,
+    ide_provider_result result,libai_utf8_metrics *out)
+{
+    if (!out) return -1;
+    *out=(libai_utf8_metrics){0};
+    if (!libai_utf8_meter_valid(meter) || meter->pending ||
+        libai_text_meter_finish(&meter->text,result,&out->text)) return -1;
+    out->scalars=meter->scalars;
+    return 0;
+}
+
+#define LIBAI_HAVE_UTF8_SUMMARY 1
+/* Exact metrics for independent completed Unicode responses. This counts
+ * scalar values, not normalized characters, glyphs or display width. */
+typedef struct {
+    libai_text_summary text;
+    size_t scalars;
+} libai_utf8_summary;
+
+static inline int libai_utf8_summary_valid(const libai_utf8_summary *summary)
+{
+    return summary && libai_text_summary_valid(&summary->text) &&
+        libai_utf8_counts_valid(summary->text.bytes,summary->text.line_breaks,
+            summary->scalars) &&
+        summary->text.completions-summary->text.empty_completions-
+            summary->text.lf_terminated<=summary->scalars-summary->text.line_breaks;
+}
+
+/* Nonoverlapping periods only; self-merge, invalid counts and overflow
+ * are rejected atomically. Source remains unchanged. */
+static inline int libai_utf8_summary_merge(libai_utf8_summary *destination,
+    const libai_utf8_summary *source)
+{
+    if (!libai_utf8_summary_valid(destination) || !libai_utf8_summary_valid(source) ||
+        destination==source || source->scalars>SIZE_MAX-destination->scalars) return -1;
+    libai_utf8_summary next=*destination;
+    if (libai_text_summary_merge(&next.text,&source->text)) return -1;
+    next.scalars+=source->scalars;
+    if (!libai_utf8_summary_valid(&next)) return -1;
+    *destination=next;
+    return 0;
+}
+
+static inline int libai_utf8_summary_add(libai_utf8_summary *summary,
+    int finish_status,const libai_utf8_metrics *metrics)
+{
+    if (!libai_utf8_summary_valid(summary) || finish_status ||
+        !libai_utf8_metrics_valid(metrics) ||
+        metrics->scalars>SIZE_MAX-summary->scalars) return -1;
+    libai_utf8_summary next=*summary;
+    if (libai_text_summary_add(&next.text,finish_status,&metrics->text)) return -1;
+    next.scalars+=metrics->scalars;
+    if (!libai_utf8_summary_valid(&next)) return -1;
+    *summary=next;
+    return 0;
+}
 #endif

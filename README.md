@@ -1377,3 +1377,33 @@ nezávislá období stejného modelu a srovnatelného formátu promptu, přičem
 zachovává vážený poměr tokenů k bajtům. Přetečení, neplatný stav či
 sloučení se sebou nemění žádné období. Kontrola nepřekrývání a identity
 modelu nebo formátu zůstává na volajícím.
+
+### Optional Unicode scalar measurement
+
+The existing byte and LF metrics are encoding-independent. For an
+application that explicitly needs the number of Unicode scalar values,
+`LIBAI_HAVE_UTF8_METRICS` provides a caller-owned `libai_utf8_meter`
+with the same synchronous sink/finish/reset pattern. It validates strict
+UTF-8 across arbitrary callback fragmentation, including a split inside
+a multi-byte scalar. Byte/LF/line measurements are included in the result.
+For instance, a combining accent counts separately from the preceding
+letter; emoji sequences may count multiple scalars. This is not a
+grapheme, glyph, display-width or model-token count. Embedded NUL is
+allowed. Invalid UTF-8, an incomplete trailing scalar, a failed provider
+operation or missing DONE publishes no measurements. Use this optional
+sink or a `libai_text_output` observer only when rejecting malformed text
+is appropriate; ordinary byte capture and metrics are unchanged.
+
+`libai_utf8_summary_add()` and `libai_utf8_summary_merge()` aggregate
+nonoverlapping successful responses with exact scalar and existing
+text counts. Invalid results and overflowing totals leave the period
+unchanged.
+
+**Česky:** Volitelné počítadlo `libai_utf8_meter` kontroluje UTF-8
+i při rozdělení vícebajtového znaku mezi fragmenty. Vedle bajtů a řádků
+měří počet skalárních hodnot Unicode, nikoli grafémy, zobrazované znaky,
+šířku nebo tokeny modelu. Nulový bajt je povolen; neúplná či neplatná
+sekvence a neúspěšné dokončení nezveřejní žádný výsledek. Původní bajtové
+měření zůstává stejné. Souhrny lze bezpečně přidávat a slučovat mezi
+nepřekrývajícími se obdobími; při chybě nebo přetečení zůstává původní
+souhrn nezměněn.
