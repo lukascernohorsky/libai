@@ -1586,3 +1586,24 @@ bez uloženého textu, `LIBAI_TEXT_SNAPSHOT_INVALID` neplatný vstup; v obou
 případech je volitelná požadovaná velikost nulová. Výsledek odkazuje na
 nový buffer, jehož životnost spravuje volající, takže reset kolektoru jej
 nezneplatní. Nejde o automatickou kopii historie ani další zaúčtování.
+
+### Optional Linux defensive qualification / Preventivní kontroly
+
+The manual Linux defensive qualification workflow runs ordinary existing C
+and Tcl tests and independent installed SDK consumers. A separate optimized
+GCC build records each production stack frame and enforces a 16 KiB
+initial per-frame budget, refuses missing or unbounded reports, and uses
+stack protector, FORTIFY and hardened linking. Actual local GCC production
+compilation recorded 108 frames, with a maximum of 2,256 bytes; the
+ordinary hardened native and installed SDK checks also passed locally. GCC and Clang sanitizer
+passes each use independent output and staging directories with ASan,
+UBSan and leak detection. These are local fixtures, not a live-provider
+or production security certification. A frame budget cannot bound an entire
+recursive call chain; sanitizer findings and incomplete results must be
+investigated without quietly disabling checks. The usual native workflows
+remain unchanged.
+
+**Česky:** Ručně spouštěné CI ověřuje běžné nativní testy a instalované SDK
+s GCC/Clang, ochranou zásobníku, FORTIFY, ASan, UBSan a kontrolou úniků.
+Výchozí limit 16 KiB je pro jeden rámec; nejde o důkaz celkové bezpečnosti
+zásobníku ani o ověření skutečného poskytovatele.
