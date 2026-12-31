@@ -49,12 +49,19 @@ jobs:
             *) exit 1 ;;
           esac
       - uses: actions/checkout@v6
+        id: checkout
         with:
           persist-credentials: false
       - name: Record actual native distribution, compiler and libcurl
+        env:
+          CHECKED_OUT_COMMIT: ${{ steps.checkout.outputs.commit }}
         run: |
           set -eu
-          git rev-parse HEAD
+          # The checkout action already verified HEAD in its own temporary
+          # HOME. Container ownership policy remains intact outside it.
+          test -n "$CHECKED_OUT_COMMIT"
+          test "$CHECKED_OUT_COMMIT" = "$GITHUB_SHA"
+          printf 'Checked out commit: %s\n' "$CHECKED_OUT_COMMIT"
           cat /etc/os-release
           uname -a
           cc --version
@@ -79,7 +86,7 @@ jobs:
           mem: 4096
           copyback: false
           prepare: |
-            pkg install -y cmake curl pkgconf tcl86
+            pkg install -y cmake ninja curl pkgconf tcl86
           run: |
             set -eu
             export CFLAGS="-O2 -Wall -Wextra -Wpedantic -Werror"
@@ -87,7 +94,7 @@ jobs:
             cc --version
             pkg-config --modversion libcurl
             work="$(mktemp -d /tmp/libai-platform.XXXXXX)"
-            tclsh8.6 ci/platform-qualification.tcl --os=FreeBSD --make=make --work="$work/check" --cmake-prefix=/usr/local
+            tclsh8.6 ci/platform-qualification.tcl --os=FreeBSD --make=make --generator=Ninja --work="$work/check" --cmake-prefix=/usr/local
   netbsd:
     if: (github.event_name == 'workflow_dispatch' && inputs.scope != 'desktop') || (github.event_name == 'push' && (startsWith(github.ref_name, 'tests/libai-platform-unix-') || startsWith(github.ref_name, 'tests/libai-platform-all-')))
     name: Native NetBSD 11.1
@@ -106,7 +113,7 @@ jobs:
           mem: 4096
           copyback: false
           prepare: |
-            /usr/sbin/pkg_add -u cmake curl tcl pkgconf
+            /usr/sbin/pkg_add -u cmake ninja-build curl tcl pkgconf
           run: |
             set -eu
             export PATH="/usr/pkg/bin:$PATH"
@@ -115,7 +122,7 @@ jobs:
             cc --version
             pkg-config --modversion libcurl
             work="$(mktemp -d /tmp/libai-platform.XXXXXX)"
-            tclsh ci/platform-qualification.tcl --os=NetBSD --make=make --work="$work/check" --cmake-prefix=/usr/pkg
+            tclsh ci/platform-qualification.tcl --os=NetBSD --make=make --generator=Ninja --work="$work/check" --cmake-prefix=/usr/pkg
   openbsd:
     if: (github.event_name == 'workflow_dispatch' && inputs.scope != 'desktop') || (github.event_name == 'push' && (startsWith(github.ref_name, 'tests/libai-platform-unix-') || startsWith(github.ref_name, 'tests/libai-platform-all-')))
     name: Native OpenBSD 8.0
@@ -134,7 +141,7 @@ jobs:
           mem: 4096
           copyback: false
           prepare: |
-            pkg_add cmake curl gmake tcl%8.6
+            pkg_add cmake ninja curl gmake tcl%8.6
           run: |
             set -eu
             export PATH="/usr/local/bin:$PATH"
@@ -143,7 +150,7 @@ jobs:
             cc --version
             pkg-config --modversion libcurl
             work="$(mktemp -d /tmp/libai-platform.XXXXXX)"
-            tclsh8.6 ci/platform-qualification.tcl --os=OpenBSD --make=gmake --work="$work/check" --cmake-prefix=/usr/local
+            tclsh8.6 ci/platform-qualification.tcl --os=OpenBSD --make=gmake --generator=Ninja --work="$work/check" --cmake-prefix=/usr/local
   macos:
     if: (github.event_name == 'workflow_dispatch' && inputs.scope != 'unix') || (github.event_name == 'push' && (startsWith(github.ref_name, 'tests/libai-platform-desktop-') || startsWith(github.ref_name, 'tests/libai-platform-all-')))
     name: Native macOS

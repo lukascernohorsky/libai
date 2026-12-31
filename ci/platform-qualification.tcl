@@ -21,6 +21,15 @@ proc parse_options {argv} {
     }
     return $options
 }
+proc select_generator {os requested} {
+    # CMake's Unix Makefiles generator escapes dependency paths with spaces
+    # in a form rejected by BSD make. Preserve the actual spaced SDK path;
+    # CMake/Ninja is independent of the native Make qualification.
+    if {$requested eq {} && $os in {FreeBSD NetBSD OpenBSD}} {
+        return Ninja
+    }
+    return $requested
+}
 proc verify_host {expected actual platform make} {
     # Tcl's Windows os value includes the Windows family name, e.g. Windows NT.
     if {$expected eq "Windows"} {
@@ -97,7 +106,10 @@ proc platform_qualification {options} {
         error "Unset DESTDIR before native platform qualification"
     }
     if {$make ne {} && [regexp {\s} $work]} {error "POSIX Make requires a work directory without whitespace"}
-    foreach tool [list cmake ctest {*}$make] {
+    set generator [select_generator $os [dict get $options generator]]
+    set tools [list cmake ctest {*}$make]
+    if {$generator eq "Ninja"} {lappend tools ninja}
+    foreach tool $tools {
         if {[auto_execok $tool] eq {}} {error "Required tool missing: $tool"}
     }
     run [info nameofexecutable] [file join $root ci test-platform-qualification.tcl]
@@ -108,7 +120,6 @@ proc platform_qualification {options} {
             --build-dir=[file join $work native] --stage=[file join $work native-stage]
     }
     set configure {}
-    set generator [dict get $options generator]
     if {$generator ne {}} {lappend configure -G $generator}
     set dependencies [dict get $options cmake-prefix]
     if {$dependencies ne {}} {lappend configure -DCMAKE_PREFIX_PATH=$dependencies}

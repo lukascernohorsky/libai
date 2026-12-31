@@ -51,11 +51,15 @@ test platform-ctest-2 {Reject missing, disabled, skipped or unexecuted CTest cas
     }
     set result
 } -result {1 1 1 1 1 1}
+test platform-generator-1 {BSD defaults to Ninja; native Make remains a separate input} -body {
+    list [lmap os {FreeBSD NetBSD OpenBSD} {select_generator $os {}}] \
+        [select_generator Linux {}] [select_generator FreeBSD {Unix Makefiles}] [select_generator Windows Ninja]
+} -result {{Ninja Ninja Ninja} {} {Unix Makefiles} Ninja}
 set total $::tcltest::numTests(Total)
 set passed $::tcltest::numTests(Passed)
 set skipped $::tcltest::numTests(Skipped)
 set failed $::tcltest::numTests(Failed)
 ::tcltest::cleanupTests
-if {$total != 9 || $passed != $total || $skipped || $failed} {
-    error "Platform guard qualification requires all nine cases"
+if {$total != 10 || $passed != $total || $skipped || $failed} {
+    error "Platform guard qualification requires all ten cases"
 }

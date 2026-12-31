@@ -162,9 +162,9 @@ independently executed native platform checks:
 | --- | --- | --- |
 | Linux/BSD | Debian 13 (GNU/Linux) | GNU Make + CMake |
 | Linux/BSD | Fedora 44 (GNU/Linux) | GNU Make + CMake |
-| Linux/BSD | FreeBSD 15.2 | native BSD Make + CMake |
-| Linux/BSD | NetBSD 11.1 | native BSD Make + CMake |
-| Linux/BSD | OpenBSD 8.0 | GNU Make + CMake |
+| Linux/BSD | FreeBSD 15.2 | native BSD Make + CMake/Ninja |
+| Linux/BSD | NetBSD 11.1 | native BSD Make + CMake/Ninja |
+| Linux/BSD | OpenBSD 8.0 | GNU Make + CMake/Ninja |
 | Desktop | macOS | system Make + CMake |
 | Desktop | Windows 2025, native UCRT64 | CMake/Ninja with native MinGW-w64 and Tcl |
 
@@ -173,8 +173,15 @@ run actual, independent virtual machines. A Linux bmake test is not BSD
 qualification. Windows is native CMake, not an MSYS POSIX build of the
 archive. Tk is not a libai dependency and is not installed for its tests.
 Each lane records the actual OS, architecture, toolchain, Tcl and
-libcurl version. A fresh full C17 native test pass (ordinary C tests,
+libcurl version. The Linux container jobs compare the checkout action's
+verified commit output against the requested SHA without altering Git's
+ownership policy. A fresh full C17 native test pass (ordinary C tests,
 isolated loopback and Tcl fixtures, no real provider) is required.
+On the BSD lanes CMake explicitly uses the native Ninja package because
+CMake's Unix Makefiles generator produces an escaped-space dependency
+that BSD make cannot resolve after physical SDK relocation. The separate
+native Make qualification remains unchanged. The actual relocated prefix
+still contains a space; no data or test is skipped.
 Where Make is supported, it also exercises the existing installation and
 pkg-config consumers; every lane independently runs the full CMake/CTest
 suite with an exact JUnit inventory and no disabled/skipped cases, installs
@@ -207,7 +214,9 @@ tclsh ci/platform-qualification.tcl --os=Linux --make=make --work=/tmp/libai-pla
 Pass the real OS (`FreeBSD`, `NetBSD`, `OpenBSD`, `Darwin` or
 `Windows`) on the corresponding host. For Windows use CMake only and
 omit `--make`; optionally select `--generator=Ninja` and a dependency
-prefix with `--cmake-prefix=...`. The entry point checks the host rather
+prefix with `--cmake-prefix=...`. On BSD the CMake generator defaults to
+Ninja (install the local Ninja package); native Make testing remains separate.
+The entry point checks the host rather
 than trusting a job label. No cross-built executable counts as a native
 runtime test.
 
