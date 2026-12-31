@@ -1626,3 +1626,10 @@ požadavku na poskytovatele a bez uchování kopie. Počet skalárů a LF se
 měří jedním průchodem, společná funkce se používá při měření promptu i
 ověření snapshotu. Vstup a výstup musejí být nezávislé; neplatná data
 zanechají nulové metriky. Běžné nativní testy a instalované SDK prošly.
+
+One explicitly named qualification ref,
+`tests/libai-defensive-qualification-20261231`, can run the new
+instrumented lane before it is on the default branch. Ordinary draft
+pushes and stable refs do not trigger this workflow; manual dispatch
+remains available. The same candidate is also tested by the existing
+ordinary native and package checks, without changing their scope.

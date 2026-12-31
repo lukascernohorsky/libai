@@ -1,5 +1,7 @@
 name: Linux defensive qualification
 on:
+  push:
+    branches: ['tests/libai-defensive-qualification-20261231']
   workflow_dispatch:
 permissions:
   contents: read
