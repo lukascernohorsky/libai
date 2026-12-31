@@ -177,7 +177,7 @@ int main(void)
     libai_model_list_entry entries[4];
     libai_model_list list=libai_model_list_begin(storage,sizeof storage,entries,4);
     const char ollama[]="{\"models\":[{\"name\":\"local:latest\"},{\"model\":\"local/\\u010desk\\u00fd:q4\"},{\"name\":\"local:latest\"}]}";
-    const char *names[]={"local:latest","local/\xc4\x8d" "esk\xc3\xbd:q4","local:latest"};
+    const char *names[]={"local:latest",("local/\xc4\x8d" "esk\xc3\xbd:q4"),"local:latest"};
     CHECK(ide_ollama_tags_decode(ollama,sizeof ollama-1,libai_model_list_sink,&list)==IDE_PROVIDER_OK);
     CHECK(list.count==3);
     CHECK(!verify_pages(&list,(ide_provider_text){0}));

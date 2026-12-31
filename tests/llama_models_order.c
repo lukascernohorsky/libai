@@ -24,7 +24,7 @@ int main(void)
         "{\"created\":123,\"id\":\"local/\\u65e5\\u672c:latest\"},"
         "{\"id\":\"local/another:q8\",\"meta\":{\"family\":\"llama\"}},"
         "{\"id\":\"local/another:q8\"}]}";
-    const char *const names[]={"local/\xc4\x8d" "esk\xc3\xbd:q4",
+    const char *const names[]={("local/\xc4\x8d" "esk\xc3\xbd:q4"),
         "local/\xe6\x97\xa5\xe6\x9c\xac:latest",
         "local/another:q8","local/another:q8"};
     capture c={0};

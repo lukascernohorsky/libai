@@ -1633,3 +1633,12 @@ instrumented lane before it is on the default branch. Ordinary draft
 pushes and stable refs do not trigger this workflow; manual dispatch
 remains available. The same candidate is also tested by the existing
 ordinary native and package checks, without changing their scope.
+
+The first hosted defensive result passed all ordinary GCC hardened and
+GCC ASan/UBSan native tests, but Clang stopped during fixture compilation:
+its string-concatenation warning treated an intentionally split UTF-8
+literal in an array initializer as a possible missing comma. Both
+corresponding model-name array fixtures now parenthesize the exact
+concatenation, preserving the expected bytes and number of elements.
+Warnings remain errors; no sanitizer or test is disabled. Hosted Clang
+qualification must still complete.
