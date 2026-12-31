@@ -1,10 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
 namespace eval ::libai_ci {}
 
-# Native checks allow RELEASE (including patch levels), STABLE and CURRENT
-# at the numeric minimum. Prereleases and malformed versions remain excluded.
+# Native checks allow RELEASE (including patch levels), STABLE, CURRENT
+# and numbered BETA/RC builds at the numeric minimum; malformed versions fail.
 proc ::libai_ci::freebsd_release_supported {release} {
-    if {![regexp {^([1-9][0-9]*)\.(0|[1-9][0-9]*)-(?:RELEASE(?:-p(?:0|[1-9][0-9]*))?|STABLE|CURRENT)$} $release -> major minor]} {
+    if {![regexp {^([1-9][0-9]*)\.(0|[1-9][0-9]*)-(?:RELEASE(?:-p(?:0|[1-9][0-9]*))?|STABLE|CURRENT|BETA[1-9][0-9]*|RC[1-9][0-9]*)$} $release -> major minor]} {
         return 0
     }
     return [expr {$major > 15 || ($major == 15 && $minor >= 2)}]
@@ -24,15 +24,15 @@ proc ::libai_ci::require_freebsd_release {} {
         return
     }
     if {[catch {exec freebsd-version -r} result]} {
-        error "Cannot determine running FreeBSD kernel release; qualification requires FreeBSD 15.2 or newer (RELEASE, STABLE or CURRENT)"
+        error "Cannot determine running FreeBSD kernel release; qualification requires FreeBSD 15.2 or newer (RELEASE, STABLE, CURRENT, BETA or RC)"
     }
     set kernel [string trim $result]
     if {[catch {exec freebsd-version -u} result]} {
-        error "Cannot determine FreeBSD userland release; qualification requires FreeBSD 15.2 or newer (RELEASE, STABLE or CURRENT)"
+        error "Cannot determine FreeBSD userland release; qualification requires FreeBSD 15.2 or newer (RELEASE, STABLE, CURRENT, BETA or RC)"
     }
     set userland [string trim $result]
     if {![freebsd_releases_supported $kernel $userland]} {
-        error "Unsupported FreeBSD kernel '$kernel' or userland '$userland'; both require 15.2 or newer (RELEASE, STABLE or CURRENT)"
+        error "Unsupported FreeBSD kernel '$kernel' or userland '$userland'; both require 15.2 or newer (RELEASE, STABLE, CURRENT, BETA or RC)"
     }
     puts "FreeBSD releases accepted for testing: kernel $kernel, userland $userland"
 }

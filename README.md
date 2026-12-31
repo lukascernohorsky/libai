@@ -17,9 +17,9 @@ appropriate system libcurl libraries. Tests also use Tcl 8.6+ and
 standard Tcl's tcltest package for local loopback fixtures and native
 C test execution. The minimum FreeBSD running kernel and userland for
 qualification is
-**15.2** in RELEASE (including patch levels), STABLE or CURRENT;
-earlier versions, BETA/RC and malformed version strings remain outside
-this test policy. The actual branch is recorded; STABLE/CURRENT evidence
+**15.2** in RELEASE (including patch levels), STABLE, CURRENT, or numbered BETA/RC;
+earlier versions and malformed version strings remain outside
+this test policy. The actual branch is recorded; STABLE/CURRENT/BETA/RC evidence
 is not a RELEASE qualification. The portable test runner checks the actual running kernel
 with `freebsd-version -r` and the installed userland with
 `freebsd-version -u`. Both must meet the minimum, and the runner fails
@@ -29,8 +29,8 @@ consumer targets apply the same gate before compiling or executing tests.
 Library-only builds and installation do not require Tcl.
 
 Česky: lokální testy povolují FreeBSD 15.2 a novější ve větvích
-RELEASE, STABLE i CURRENT; minimum platí nezávisle pro kernel i userland.
-BETA/RC a neplatné verze se odmítají. Výsledky STABLE/CURRENT nejsou
+RELEASE, STABLE, CURRENT, BETA i RC; minimum platí nezávisle pro kernel i userland.
+Neplatné a starší verze se odmítají. Výsledky STABLE/CURRENT/BETA/RC nejsou
 prohlášeny za kvalifikaci RELEASE.
 On the qualifying FreeBSD release with Tcl 8.6 installed as `tclsh8.6`,
 use `pkg install curl pkgconf tcl86` and
