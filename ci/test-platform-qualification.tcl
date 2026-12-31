@@ -55,11 +55,28 @@ test platform-generator-1 {BSD defaults to Ninja; native Make remains a separate
     list [lmap os {FreeBSD NetBSD OpenBSD} {select_generator $os {}}] \
         [select_generator Linux {}] [select_generator FreeBSD {Unix Makefiles}] [select_generator Windows Ninja]
 } -result {{Ninja Ninja Ninja} {} {Unix Makefiles} Ninja}
+test platform-tools-1 {CMake-only Windows does not require POSIX Make tools} -body {
+    list [qualification_tools {} Ninja] [expr {"cmp" in [qualification_tools make {}]}] \
+        [expr {"cksum" in [qualification_tools make {}]}]
+} -result {{cmake ctest ninja} 1 1}
+test platform-tools-2 {A missing comparison utility fails before compile instead of resembling changed source inputs} -body {
+    rename ::auto_execok ::qualification_real_auto_execok
+    proc ::auto_execok {tool} {
+        if {$tool eq "cmp"} {return {}}
+        return $tool
+    }
+    try {
+        list [catch {require_qualification_tools make {}} msg] $msg
+    } finally {
+        rename ::auto_execok {}
+        rename ::qualification_real_auto_execok ::auto_execok
+    }
+} -result {1 {Required tool missing: cmp}}
 set total $::tcltest::numTests(Total)
 set passed $::tcltest::numTests(Passed)
 set skipped $::tcltest::numTests(Skipped)
 set failed $::tcltest::numTests(Failed)
 ::tcltest::cleanupTests
-if {$total != 10 || $passed != $total || $skipped || $failed} {
-    error "Platform guard qualification requires all ten cases"
+if {$total != 12 || $passed != $total || $skipped || $failed} {
+    error "Platform guard qualification requires all twelve cases"
 }

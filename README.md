@@ -10,7 +10,8 @@ No IDE, Tcl or Tk runtime is needed by the library.
 
 ## Build and verification
 
-Install a C17 compiler, make, ar, pkg-config and libcurl development files.
+Install a C17 compiler, make, ar, pkg-config, standard POSIX utilities
+(in particular awk, cmp from diffutils, cksum and sed), and libcurl development files.
 The libcurl URL API requires libcurl 7.62 or newer.
 The archive uses libcurl; standalone applications link against the
 appropriate system libcurl libraries. Tests also use Tcl 8.6+ and
@@ -182,6 +183,9 @@ CMake's Unix Makefiles generator produces an escaped-space dependency
 that BSD make cannot resolve after physical SDK relocation. The separate
 native Make qualification remains unchanged. The actual relocated prefix
 still contains a space; no data or test is skipped.
+The native Make prerequisite check verifies its literal POSIX commands before
+compiling. The Linux container dependency lists explicitly include diffutils
+for the cmp-based build input/output and installed header verification.
 Where Make is supported, it also exercises the existing installation and
 pkg-config consumers; every lane independently runs the full CMake/CTest
 suite with an exact JUnit inventory and no disabled/skipped cases, installs

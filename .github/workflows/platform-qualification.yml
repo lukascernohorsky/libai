@@ -41,10 +41,10 @@ jobs:
           case "${{ matrix.distribution }}" in
             "Debian 13")
               apt-get update
-              apt-get install -y --no-install-recommends git ca-certificates build-essential cmake pkgconf libcurl4-openssl-dev tcl
+              apt-get install -y --no-install-recommends git ca-certificates build-essential binutils coreutils diffutils mawk sed cmake pkgconf libcurl4-openssl-dev tcl
               ;;
             "Fedora 44")
-              dnf install -y git ca-certificates gcc make cmake pkgconf-pkg-config libcurl-devel tcl
+              dnf install -y git ca-certificates gcc binutils make diffutils gawk sed cmake pkgconf-pkg-config libcurl-devel tcl
               ;;
             *) exit 1 ;;
           esac

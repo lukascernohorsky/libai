@@ -30,6 +30,21 @@ proc select_generator {os requested} {
     }
     return $requested
 }
+# The Make build and its freshness/inventory checks call these utilities
+# by literal name. Minimal containers may lack one (notably cmp).
+proc qualification_tools {make generator} {
+    set tools {cmake ctest}
+    if {$make ne {}} {
+        lappend tools $make sh awk cmp cksum sed cat basename mkdir cp mv rm rmdir
+    }
+    if {$generator eq "Ninja"} {lappend tools ninja}
+    return $tools
+}
+proc require_qualification_tools {make generator} {
+    foreach tool [qualification_tools $make $generator] {
+        if {[auto_execok $tool] eq {}} {error "Required tool missing: $tool"}
+    }
+}
 proc verify_host {expected actual platform make} {
     # Tcl's Windows os value includes the Windows family name, e.g. Windows NT.
     if {$expected eq "Windows"} {
@@ -107,11 +122,7 @@ proc platform_qualification {options} {
     }
     if {$make ne {} && [regexp {\s} $work]} {error "POSIX Make requires a work directory without whitespace"}
     set generator [select_generator $os [dict get $options generator]]
-    set tools [list cmake ctest {*}$make]
-    if {$generator eq "Ninja"} {lappend tools ninja}
-    foreach tool $tools {
-        if {[auto_execok $tool] eq {}} {error "Required tool missing: $tool"}
-    }
+    require_qualification_tools $make $generator
     run [info nameofexecutable] [file join $root ci test-platform-qualification.tcl]
     file mkdir $work
     puts "QUALIFICATION native OS=$::tcl_platform(os) release=$::tcl_platform(osVersion) machine=$::tcl_platform(machine) Tcl=[info patchlevel]"
