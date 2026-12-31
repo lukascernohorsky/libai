@@ -1607,3 +1607,22 @@ remain unchanged.
 s GCC/Clang, ochranou zásobníku, FORTIFY, ASan, UBSan a kontrolou úniků.
 Výchozí limit 16 KiB je pro jeden rámec; nejde o důkaz celkové bezpečnosti
 zásobníku ani o ověření skutečného poskytovatele.
+
+### Measure an existing UTF-8 text view
+
+`libai_utf8_measure()` validates and measures a complete caller-owned
+`ide_provider_text` without any provider request or retained copy. Use
+`LIBAI_HAVE_UTF8_MEASURE` to detect the additive header-only API. Empty
+views are valid, input and result storage must be independent, and
+refused results are zeroed. The streaming meter now counts scalars and
+LF in a single traversal while keeping atomic event validation. Prompt
+measurement and snapshot validation use this same helper. The strict
+native tests (all Unicode scalar values and fragmentation positions,
+plus existing ordinary accounting fixtures) and installed SDK consumer
+passed locally; the hosted defensive lane is still pending.
+
+**Česky:** `libai_utf8_measure()` změří již existující UTF-8 text bez
+požadavku na poskytovatele a bez uchování kopie. Počet skalárů a LF se
+měří jedním průchodem, společná funkce se používá při měření promptu i
+ověření snapshotu. Vstup a výstup musejí být nezávislé; neplatná data
+zanechají nulové metriky. Běžné nativní testy a instalované SDK prošly.

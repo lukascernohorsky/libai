@@ -26,6 +26,11 @@ static libai_utf8_metrics count(const char *s,size_t n,size_t split)
     assert(!done(&meter));
     assert(!libai_utf8_meter_finish(&meter,IDE_PROVIDER_OK,&m));
     assert(libai_utf8_metrics_valid(&m) && m.text.bytes==n);
+    libai_utf8_metrics whole;
+    assert(!libai_utf8_measure((ide_provider_text){s,n},&whole));
+    assert(whole.scalars==m.scalars && whole.text.bytes==m.text.bytes &&
+        whole.text.lines==m.text.lines && whole.text.line_breaks==m.text.line_breaks &&
+        whole.text.ends_with_lf==m.text.ends_with_lf);
     return m;
 }
 /* Independent encoding from scalar values; exercise every Unicode scalar,
@@ -201,6 +206,9 @@ static void output_and_summary(void)
 }
 int main(void)
 {
+    libai_utf8_metrics empty;
+    assert(!libai_utf8_measure((ide_provider_text){0},&empty));
+    assert(!empty.text.bytes && !empty.scalars && !empty.text.lines);
     all_scalars();
     malformed();
     output_and_summary();

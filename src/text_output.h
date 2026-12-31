@@ -290,11 +290,8 @@ static inline libai_text_snapshot_status libai_text_completion_snapshot(
         LIBAI_TEXT_SNAPSHOT_INVALID:LIBAI_TEXT_SNAPSHOT_UNCAPTURED;
     if (!o->text.data || o->text.len!=o->metrics.bytes || o->text.len==SIZE_MAX)
         return LIBAI_TEXT_SNAPSHOT_INVALID;
-    libai_utf8_meter meter={0};
     libai_utf8_metrics measured;
-    if (libai_utf8_meter_sink(IDE_PROVIDER_CONTENT,o->text,&meter) ||
-        libai_utf8_meter_sink(IDE_PROVIDER_DONE,(ide_provider_text){0},&meter) ||
-        libai_utf8_meter_finish(&meter,IDE_PROVIDER_OK,&measured) ||
+    if (libai_utf8_measure(o->text,&measured) ||
         measured.scalars!=declared.scalars || measured.text.bytes!=declared.text.bytes ||
         measured.text.lines!=declared.text.lines ||
         measured.text.line_breaks!=declared.text.line_breaks ||

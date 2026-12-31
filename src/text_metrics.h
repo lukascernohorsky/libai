@@ -283,6 +283,7 @@ static inline int libai_utf8_meter_sink(ide_provider_event event,
     libai_utf8_meter next=*meter;
     if (event==IDE_PROVIDER_DONE) {
         if (next.pending || text.len) goto reject;
+        next.text.done=1;
     } else if (event==IDE_PROVIDER_CONTENT) {
         for (size_t i=0;i<text.len;++i) {
             unsigned ch=(unsigned char)text.data[i];
@@ -298,6 +299,7 @@ static inline int libai_utf8_meter_sink(ide_provider_event event,
                 }
             } else if (ch<=0x7fu) {
                 ++next.scalars;
+                if (ch==10u) ++next.text.line_breaks;
             } else {
                 next.partial=1;
                 next.lower=0x80u;
@@ -314,8 +316,10 @@ static inline int libai_utf8_meter_sink(ide_provider_event event,
                 } else goto reject;
             }
         }
+        next.text.bytes+=text.len;
+        if (text.len) next.text.ends_with_lf=text.data[text.len-1]=='\n';
     } else goto reject;
-    if (libai_text_meter_sink(event,text,&next.text)) goto reject;
+    if (!libai_utf8_meter_valid(&next)) goto reject;
     *meter=next;
     return 0;
 reject:
@@ -339,6 +343,21 @@ static inline int libai_utf8_meter_finish(const libai_utf8_meter *meter,
         libai_text_meter_finish(&meter->text,result,&out->text)) return -1;
     out->scalars=meter->scalars;
     return 0;
+}
+
+#define LIBAI_HAVE_UTF8_MEASURE 1
+/* Measure a complete caller-owned UTF-8 byte view in one pass. Input
+ * and result storage must not overlap. NULL with length zero is empty.
+ * No bytes are retained and no provider is contacted. Refusal zeroes out. */
+static inline int libai_utf8_measure(ide_provider_text text,libai_utf8_metrics *out)
+{
+    if (!out) return -1;
+    *out=(libai_utf8_metrics){0};
+    libai_utf8_meter meter={0};
+    if (libai_utf8_meter_sink(IDE_PROVIDER_CONTENT,text,&meter) ||
+        libai_utf8_meter_sink(IDE_PROVIDER_DONE,(ide_provider_text){0},&meter))
+        return -1;
+    return libai_utf8_meter_finish(&meter,IDE_PROVIDER_OK,out);
 }
 
 #define LIBAI_HAVE_UTF8_SUMMARY 1

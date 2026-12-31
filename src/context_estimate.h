@@ -176,11 +176,8 @@ static inline int libai_context_measure_prompt_utf8(const ide_provider_message *
     if (libai_context_measure_prompt(messages,count,&next.size)) return -1;
     for (size_t i=0;i<count;++i) {
         const ide_provider_message *msg=&messages[i];
-        libai_utf8_meter meter={0};
         libai_utf8_metrics metrics;
-        if (libai_utf8_meter_sink(IDE_PROVIDER_CONTENT,msg->content,&meter) ||
-            libai_utf8_meter_sink(IDE_PROVIDER_DONE,(ide_provider_text){0},&meter) ||
-            libai_utf8_meter_finish(&meter,IDE_PROVIDER_OK,&metrics)) return -1;
+        if (libai_utf8_measure(msg->content,&metrics)) return -1;
         switch (msg->role) {
         case IDE_PROVIDER_SYSTEM: next.system_scalars+=metrics.scalars; break;
         case IDE_PROVIDER_USER: next.user_scalars+=metrics.scalars; break;
