@@ -65,8 +65,8 @@ static int offline(void)
         "{\"model_info\":{\"general.architecture\":\"llama\",\"llama.context_length\":1e4}}",
         "{\"model_info\":{\"general.architecture\":\"llama\",\"llama.context_length\":null}}",
         "{\"model_info\":{\"general.architecture\":\"llama\",\"llama.context_length\":18446744073709551616}}",
-        "{\"model_info\":{\"general.architecture\":\"llama\",\"llama.context_length\":8192,"
-            "\"llama.context_\\u006cength\":4096}}",
+        ("{\"model_info\":{\"general.architecture\":\"llama\",\"llama.context_length\":8192,"
+            "\"llama.context_\\u006cength\":4096}}"),
         "{\"model_info\":{\"general.architecture\":\"llama\",\"general.architectur\\u0065\":\"mistral3\"}}",
         "{\"model_info\":{},\"model_\\u0069nfo\":{}}",
         "{\"model_info\":{},\"serving_context_length\":-1}",
