@@ -466,6 +466,65 @@ static inline int libai_model_list_sorted_indices(const libai_model_list *list,
     return libai_model_list_query_sorted_indices(list,query,0,indices,capacity,required);
 }
 
+#define LIBAI_HAVE_MODEL_LIST_RANKED_INDICES 1
+/* Exact match, remaining prefix match, then interior match. The caller
+ * supplies an ID already matched by query_search; empty query has one
+ * rank, preserving provider order. ASCII folding affects matching only. */
+static inline unsigned libai_model_list_match_rank(ide_provider_text id,
+    ide_provider_text query,unsigned flags)
+{
+    if (!query.len) return 0;
+    if (!id.data || !query.data || query.len>id.len) return 2;
+    for (size_t i=0;i<query.len;++i) {
+        unsigned char a=(unsigned char)id.data[i], b=(unsigned char)query.data[i];
+        if (flags & LIBAI_MODEL_QUERY_ASCII_ICASE) {
+            a=libai_model_list_query_fold(a);
+            b=libai_model_list_query_fold(b);
+        }
+        if (a!=b) return 2;
+    }
+    return id.len==query.len?0u:1u;
+}
+
+/* Optional relevance ordering for an interactive picker. Preserve
+ * provider order and duplicate IDs within each rank. Two passes count
+ * and fill a caller-owned index map without sorting or allocating.
+ * Same capacity/return contract as query_indices: insufficient capacity
+ * and invalid input leave indices unchanged. Current list, query, output
+ * and count storage are independent; the input must remain unchanged
+ * throughout. Never selects a model or dispatches a provider request. */
+static inline int libai_model_list_query_ranked_indices(const libai_model_list *list,
+    ide_provider_text query,unsigned flags,size_t *indices,size_t capacity,
+    size_t *required)
+{
+    if (!required) return -1;
+    *required=0;
+    if ((!indices && capacity) || !libai_model_list_storage_valid(list) ||
+        (!query.data && query.len) ||
+        (flags & ~(LIBAI_MODEL_QUERY_ASCII_ICASE|LIBAI_MODEL_QUERY_PREFIX))) return -1;
+    size_t counts[3]={0},start=0,match;
+    int result;
+    while ((result=libai_model_list_query_search(list,query,start,flags,&match))==1) {
+        ide_provider_text id;
+        if (libai_model_list_get(list,match,&id)) return -1;
+        ++counts[libai_model_list_match_rank(id,query,flags)];
+        start=match+1;
+    }
+    if (result<0) return -1;
+    *required=counts[0]+counts[1]+counts[2];
+    if (capacity<*required) return 1;
+    if (!*required) return 0;
+    size_t next[3]={0,counts[0],counts[0]+counts[1]};
+    start=0;
+    while ((result=libai_model_list_query_search(list,query,start,flags,&match))==1) {
+        ide_provider_text id;
+        if (libai_model_list_get(list,match,&id)) return -1;
+        indices[next[libai_model_list_match_rank(id,query,flags)]++]=match;
+        start=match+1;
+    }
+    return result;
+}
+
 #define LIBAI_HAVE_MODEL_LIST_MAPPED_ROW 1
 /* Locate the original advertised index in a caller-owned row map returned
  * by filter_indices or sorted_indices. Return 1 when visible, 0 when hidden,

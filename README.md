@@ -745,6 +745,23 @@ and leaves the supplied map unchanged. Duplicate IDs remain distinct;
 selection continues to use exact advertised IDs. The original filter
 and sorted-map APIs are equivalent to flags 0.
 
+The optional `LIBAI_HAVE_MODEL_LIST_RANKED_INDICES` exposes
+`libai_model_list_query_ranked_indices()` for an interactive picker:
+exact matching IDs first, then remaining matching prefixes, then
+interior matches. The same query flags apply (ASCII-only case folding
+and optional prefix restriction). Preserve provider order and duplicate
+IDs within each rank. An empty query retains the original order; capacity
+queries and refusals follow the existing complete-map contract. The list
+itself and exact model selection are unchanged. Use the existing mapped
+row/selection functions on this map. The helper allocates nothing and
+never sends a provider request.
+
+**Česky:** Nová volitelná funkce seřadí výsledek výběru modelu podle
+přesné shody, začátku a části názvu. Uvnitř skupiny ponechává pořadí
+poskytovatele i duplicitní položky; prázdný dotaz pořadí nemění.
+Při nedostatku místa se vrátí požadovaný počet položek bez změny
+výstupu. Nemění ID, přesný výběr ani neposílá požadavek.
+
 For a paginated picker, `LIBAI_HAVE_MODEL_LIST_QUERY_NAVIGATION` exposes
 `libai_model_list_query_row()` and `libai_model_list_query_index()` to
 translate between a global filtered row and original provider index
