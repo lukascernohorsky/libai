@@ -8,8 +8,8 @@ permissions:
   contents: read
 jobs:
   linux:
-    # Draft branches and draft PRs do not reserve runner slots.
-    if: (github.event_name != 'pull_request' || !github.event.pull_request.draft) && (github.event_name != 'push' || !startsWith(github.ref, 'refs/heads/draft/'))
+    # Drafts and dedicated platform test-ref pushes do not reserve baseline runner slots.
+    if: (github.event_name != 'pull_request' || !github.event.pull_request.draft) && (github.event_name != 'push' || (!startsWith(github.ref, 'refs/heads/draft/') && !startsWith(github.ref, 'refs/heads/tests/libai-platform-unix-') && !startsWith(github.ref, 'refs/heads/tests/libai-platform-desktop-') && !startsWith(github.ref, 'refs/heads/tests/libai-platform-all-')))
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v6

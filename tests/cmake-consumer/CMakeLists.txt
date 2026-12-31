@@ -27,3 +27,28 @@ else()
 endif()
 enable_testing()
 add_test(NAME installed-public-api COMMAND libai_consumer)
+
+# Independently compile every public header against the installed target.
+# The platform qualification runner supplies the exact verified include prefix.
+if(DEFINED LIBAI_EXPECTED_INCLUDEDIR)
+  file(GLOB installed_headers LIST_DIRECTORIES false
+    "${LIBAI_EXPECTED_INCLUDEDIR}/libai/*.h")
+  if(NOT installed_headers)
+    message(FATAL_ERROR "No public libai headers at ${LIBAI_EXPECTED_INCLUDEDIR}")
+  endif()
+  set(index 0)
+  foreach(header IN LISTS installed_headers)
+    get_filename_component(name "${header}" NAME)
+    if(NOT name MATCHES "^[A-Za-z0-9_][A-Za-z0-9_.-]*[.]h$")
+      message(FATAL_ERROR "Unexpected installed header name: ${name}")
+    endif()
+    math(EXPR index "${index} + 1")
+    set(source "${CMAKE_CURRENT_BINARY_DIR}/header-${index}.c")
+    file(WRITE "${source}" "#include <libai/${name}>\n#include <libai/${name}>\nint libai_header_check(void) { return 0; }\n")
+    add_library(libai_header_${index} OBJECT "${source}")
+    target_link_libraries(libai_header_${index} PRIVATE libai::libai)
+    set_target_properties(libai_header_${index} PROPERTIES
+      C_STANDARD 17 C_STANDARD_REQUIRED ON C_EXTENSIONS OFF)
+  endforeach()
+  message(STATUS "Checking ${index} installed headers independently")
+endif()

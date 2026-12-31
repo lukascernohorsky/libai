@@ -1,0 +1,248 @@
+name: Extended native platform qualification
+# Opt-in candidate qualification. Normal pushes/PRs retain the existing
+# Ubuntu GNU/BSD Make, C17, package and defensive workflows.
+on:
+  push:
+    branches: ['tests/libai-platform-unix-*', 'tests/libai-platform-desktop-*', 'tests/libai-platform-all-*']
+  workflow_dispatch:
+    inputs:
+      scope:
+        description: Native qualification scope
+        required: true
+        default: unix
+        type: choice
+        options: [unix, desktop, all]
+permissions:
+  contents: read
+concurrency:
+  group: libai-platform-${{ github.ref }}
+  cancel-in-progress: false
+env:
+  CFLAGS: -O2 -Wall -Wextra -Wpedantic -Werror
+jobs:
+  linux:
+    if: (github.event_name == 'workflow_dispatch' && inputs.scope != 'desktop') || (github.event_name == 'push' && (startsWith(github.ref_name, 'tests/libai-platform-unix-') || startsWith(github.ref_name, 'tests/libai-platform-all-')))
+    name: Native Linux (${{ matrix.distribution }})
+    runs-on: ubuntu-24.04
+    container: ${{ matrix.image }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - distribution: Debian 13
+            image: debian:trixie
+          - distribution: Fedora 44
+            image: fedora:44
+    steps:
+      - name: Install native build dependencies
+        run: |
+          set -eu
+          case "${{ matrix.distribution }}" in
+            "Debian 13")
+              apt-get update
+              apt-get install -y --no-install-recommends git ca-certificates build-essential cmake pkgconf libcurl4-openssl-dev tcl
+              ;;
+            "Fedora 44")
+              dnf install -y git ca-certificates gcc make cmake pkgconf-pkg-config libcurl-devel tcl
+              ;;
+            *) exit 1 ;;
+          esac
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Record actual native distribution, compiler and libcurl
+        run: |
+          set -eu
+          git rev-parse HEAD
+          cat /etc/os-release
+          uname -a
+          cc --version
+          pkg-config --modversion libcurl
+      - name: Native Make, CMake and installed SDK qualification
+        run: tclsh ci/platform-qualification.tcl --os=Linux --make=make --work="$RUNNER_TEMP/platform-check"
+  freebsd:
+    if: (github.event_name == 'workflow_dispatch' && inputs.scope != 'desktop') || (github.event_name == 'push' && (startsWith(github.ref_name, 'tests/libai-platform-unix-') || startsWith(github.ref_name, 'tests/libai-platform-all-')))
+    name: Native FreeBSD 15.2
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Build and verify in FreeBSD VM
+        uses: vmactions/freebsd-vm@ce0e1b31d546d0c27ad43c9ec18f10bca2487915 # v1.6.1
+        with:
+          release: "15.2"
+          arch: x86_64
+          cpu: 2
+          mem: 4096
+          copyback: false
+          prepare: |
+            pkg install -y cmake curl pkgconf tcl86
+          run: |
+            set -eu
+            export CFLAGS="-O2 -Wall -Wextra -Wpedantic -Werror"
+            uname -a
+            cc --version
+            pkg-config --modversion libcurl
+            work="$(mktemp -d /tmp/libai-platform.XXXXXX)"
+            tclsh8.6 ci/platform-qualification.tcl --os=FreeBSD --make=make --work="$work/check" --cmake-prefix=/usr/local
+  netbsd:
+    if: (github.event_name == 'workflow_dispatch' && inputs.scope != 'desktop') || (github.event_name == 'push' && (startsWith(github.ref_name, 'tests/libai-platform-unix-') || startsWith(github.ref_name, 'tests/libai-platform-all-')))
+    name: Native NetBSD 11.1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Build and verify in NetBSD VM
+        uses: vmactions/netbsd-vm@5957cf330aef2e6ddc63c604364c99ce2e02b91d # v1.5.3
+        with:
+          release: "11.1"
+          arch: x86_64
+          cpu: 2
+          mem: 4096
+          copyback: false
+          prepare: |
+            /usr/sbin/pkg_add -u cmake curl tcl pkgconf
+          run: |
+            set -eu
+            export PATH="/usr/pkg/bin:$PATH"
+            export CFLAGS="-O2 -Wall -Wextra -Wpedantic -Werror"
+            uname -a
+            cc --version
+            pkg-config --modversion libcurl
+            work="$(mktemp -d /tmp/libai-platform.XXXXXX)"
+            tclsh ci/platform-qualification.tcl --os=NetBSD --make=make --work="$work/check" --cmake-prefix=/usr/pkg
+  openbsd:
+    if: (github.event_name == 'workflow_dispatch' && inputs.scope != 'desktop') || (github.event_name == 'push' && (startsWith(github.ref_name, 'tests/libai-platform-unix-') || startsWith(github.ref_name, 'tests/libai-platform-all-')))
+    name: Native OpenBSD 8.0
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Build and verify in OpenBSD VM
+        uses: vmactions/openbsd-vm@f1ca8bc8ecc5b6ef7218e5b914836e067e1546d3 # v1.4.9
+        with:
+          release: "8.0"
+          arch: x86_64
+          cpu: 2
+          mem: 4096
+          copyback: false
+          prepare: |
+            pkg_add cmake curl gmake tcl%8.6
+          run: |
+            set -eu
+            export PATH="/usr/local/bin:$PATH"
+            export CFLAGS="-O2 -Wall -Wextra -Wpedantic -Werror"
+            uname -a
+            cc --version
+            pkg-config --modversion libcurl
+            work="$(mktemp -d /tmp/libai-platform.XXXXXX)"
+            tclsh8.6 ci/platform-qualification.tcl --os=OpenBSD --make=gmake --work="$work/check" --cmake-prefix=/usr/local
+  macos:
+    if: (github.event_name == 'workflow_dispatch' && inputs.scope != 'unix') || (github.event_name == 'push' && (startsWith(github.ref_name, 'tests/libai-platform-desktop-') || startsWith(github.ref_name, 'tests/libai-platform-all-')))
+    name: Native macOS
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - run: brew install tcl-tk curl pkgconf
+      - name: Native Make, CMake and installed SDK qualification
+        run: |
+          set -eu
+          tcl="$(brew --prefix tcl-tk)"
+          curl="$(brew --prefix curl)"
+          export PATH="$tcl/bin:$PATH"
+          export PKG_CONFIG_PATH="$curl/lib/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
+          git rev-parse HEAD
+          sw_vers
+          uname -a
+          cc --version
+          pkg-config --modversion libcurl
+          tclsh ci/platform-qualification.tcl --os=Darwin --make=make --work="$RUNNER_TEMP/platform-check" "--cmake-prefix=$curl;$tcl"
+  windows:
+    if: (github.event_name == 'workflow_dispatch' && inputs.scope != 'unix') || (github.event_name == 'push' && (startsWith(github.ref_name, 'tests/libai-platform-desktop-') || startsWith(github.ref_name, 'tests/libai-platform-all-')))
+    name: Native Windows UCRT64
+    runs-on: windows-2025
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: true
+          install: >-
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-cmake
+            mingw-w64-ucrt-x86_64-ninja
+            mingw-w64-ucrt-x86_64-curl
+            mingw-w64-ucrt-x86_64-tcl
+            mingw-w64-ucrt-x86_64-pkgconf
+      - name: Native Windows CMake and installed SDK qualification
+        run: |
+          set -eu
+          git rev-parse HEAD
+          gcc --version
+          pacman -Q mingw-w64-ucrt-x86_64-tcl mingw-w64-ucrt-x86_64-curl
+          pkg-config --modversion libcurl
+          work="$(mktemp -d)"
+          tclsh ci/platform-qualification.tcl --os=Windows --generator=Ninja --work="$(cygpath -m "$work")/check" --cmake-prefix="$(cygpath -m /ucrt64)"
+  qualification:
+    name: Verify the selected scope
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    needs: [linux, freebsd, netbsd, openbsd, macos, windows]
+    env:
+      EVENT_NAME: ${{ github.event_name }}
+      REF_NAME: ${{ github.ref_name }}
+      INPUT_SCOPE: ${{ inputs.scope }}
+      UNIX_RESULTS: ${{ needs.linux.result }} ${{ needs.freebsd.result }} ${{ needs.netbsd.result }} ${{ needs.openbsd.result }}
+      DESKTOP_RESULTS: ${{ needs.macos.result }} ${{ needs.windows.result }}
+    steps:
+      - name: Require every selected lane; distinguish partial from full qualification
+        shell: bash
+        run: |
+          set -eu
+          case "$EVENT_NAME" in
+            push)
+              case "$REF_NAME" in
+                tests/libai-platform-unix-*) scope=unix ;;
+                tests/libai-platform-desktop-*) scope=desktop ;;
+                tests/libai-platform-all-*) scope=all ;;
+                *) exit 1 ;;
+              esac ;;
+            workflow_dispatch) scope="$INPUT_SCOPE" ;;
+            *) exit 1 ;;
+          esac
+          case "$scope" in
+            unix)
+              test "$UNIX_RESULTS" = "success success success success"
+              test "$DESKTOP_RESULTS" = "skipped skipped"
+              echo "PASS Linux/BSD scope only: 5/5 native lanes; desktop not qualified"
+              ;;
+            desktop)
+              test "$UNIX_RESULTS" = "skipped skipped skipped skipped"
+              test "$DESKTOP_RESULTS" = "success success"
+              echo "PASS desktop scope only: 2/2 native lanes; Linux/BSD not qualified"
+              ;;
+            all)
+              test "$UNIX_RESULTS" = "success success success success"
+              test "$DESKTOP_RESULTS" = "success success"
+              echo "PASS full extended matrix: 7/7 native lanes"
+              ;;
+            *) exit 1 ;;
+          esac
+          echo "scope=$scope" >> "$GITHUB_STEP_SUMMARY"

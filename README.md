@@ -150,6 +150,75 @@ When Tcl is versioned, set `TCLSH=tclsh8.6` in the environment and invoke
 See the [Makefile](Makefile), [CI entry point](ci/run.tcl),
 [C test directory](tests/) and [Tcl test wrapper](tests/native.test).
 
+
+### Extended native operating-system qualification
+
+The existing Ubuntu 24.04 C17, GNU/BSD Make, package and separately
+instrumented defensive workflows remain in place. The
+[extended workflow](.github/workflows/platform-qualification.yml) adds
+independently executed native platform checks:
+
+| Scope | Native target | Build/test entry points |
+| --- | --- | --- |
+| Linux/BSD | Debian 13 (GNU/Linux) | GNU Make + CMake |
+| Linux/BSD | Fedora 44 (GNU/Linux) | GNU Make + CMake |
+| Linux/BSD | FreeBSD 15.2 | native BSD Make + CMake |
+| Linux/BSD | NetBSD 11.1 | native BSD Make + CMake |
+| Linux/BSD | OpenBSD 8.0 | GNU Make + CMake |
+| Desktop | macOS | system Make + CMake |
+| Desktop | Windows 2025, native UCRT64 | CMake/Ninja with native MinGW-w64 and Tcl |
+
+The Linux containers share their hosted Linux kernel; the three BSD lanes
+run actual, independent virtual machines. A Linux bmake test is not BSD
+qualification. Windows is native CMake, not an MSYS POSIX build of the
+archive. Tk is not a libai dependency and is not installed for its tests.
+Each lane records the actual OS, architecture, toolchain, Tcl and
+libcurl version. A fresh full C17 native test pass (ordinary C tests,
+isolated loopback and Tcl fixtures, no real provider) is required.
+Where Make is supported, it also exercises the existing installation and
+pkg-config consumers; every lane independently runs the full CMake/CTest
+suite with an exact JUnit inventory and no disabled/skipped cases, installs
+and physically relocates the SDK, verifies byte-identical
+public headers and LICENSE, checks versioned metadata, compiles each
+installed header independently, and runs an exact-version installed API
+consumer.
+
+The opt-in workflow runs only on explicit
+`tests/libai-platform-unix-*` (five Linux/BSD lanes),
+`tests/libai-platform-desktop-*` (two desktop lanes), or
+`tests/libai-platform-all-*` branches, or manual dispatch with the
+corresponding `unix`, `desktop`, or `all` scope. The final gate requires
+every selected lane and records whether the qualification is partial or
+full. Deliberately unselected lanes are not a successful qualification of
+those platforms. This keeps macOS scheduling independent of Linux/BSD
+and avoids duplicate automatic native jobs. The explicit test-ref pushes
+also skip the unchanged baseline Ubuntu jobs; ordinary main and non-test
+PR qualification still uses them.
+The existing FreeBSD numeric minimum and running-kernel/userland checks
+apply unchanged; STABLE, CURRENT, BETA and RC observations retain their
+actual branch identity.
+
+Local reproduction on a native Linux host (fresh writable directory):
+
+```sh
+tclsh ci/platform-qualification.tcl --os=Linux --make=make --work=/tmp/libai-platform-check
+```
+
+Pass the real OS (`FreeBSD`, `NetBSD`, `OpenBSD`, `Darwin` or
+`Windows`) on the corresponding host. For Windows use CMake only and
+omit `--make`; optionally select `--generator=Ninja` and a dependency
+prefix with `--cmake-prefix=...`. The entry point checks the host rather
+than trusting a job label. No cross-built executable counts as a native
+runtime test.
+
+**Česky:** Rozšířená kvalifikace zahrnuje Debian 13, Fedoru 44,
+FreeBSD 15.2, NetBSD 11.1, OpenBSD 8.0, macOS a nativní Windows UCRT64.
+Stávající Ubuntu 24.04 a instrumentované testy zůstávají. Každý vybraný
+systém musí sestavit knihovnu, dokončit C/Tcl testy včetně lokálních
+síťových fixture a ověřit instalovaný, přemístěný SDK nezávislým
+spotřebitelem. Tk není závislost. Linux/BSD a desktop lze kvalifikovat
+samostatně; zelený dílčí běh není kvalifikací všech systémů.
+
 ### Optional standalone CMake build
 
 CMake 3.21+ is an alternative to GNU make and BSD make, not an additional
