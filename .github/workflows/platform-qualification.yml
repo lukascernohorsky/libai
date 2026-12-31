@@ -184,6 +184,7 @@ jobs:
         shell: msys2 {0}
     steps:
       - uses: actions/checkout@v6
+        id: checkout
         with:
           persist-credentials: false
       - uses: msys2/setup-msys2@v2
@@ -198,9 +199,14 @@ jobs:
             mingw-w64-ucrt-x86_64-tcl
             mingw-w64-ucrt-x86_64-pkgconf
       - name: Native Windows CMake and installed SDK qualification
+        env:
+          CHECKED_OUT_COMMIT: ${{ steps.checkout.outputs.commit }}
         run: |
           set -eu
-          git rev-parse HEAD
+          # MSYS2 does not need its own Git: verify the host checkout result.
+          test -n "$CHECKED_OUT_COMMIT"
+          test "$CHECKED_OUT_COMMIT" = "$GITHUB_SHA"
+          printf 'Checked out commit: %s\n' "$CHECKED_OUT_COMMIT"
           gcc --version
           pacman -Q mingw-w64-ucrt-x86_64-tcl mingw-w64-ucrt-x86_64-curl
           pkg-config --modversion libcurl

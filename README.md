@@ -174,9 +174,9 @@ run actual, independent virtual machines. A Linux bmake test is not BSD
 qualification. Windows is native CMake, not an MSYS POSIX build of the
 archive. Tk is not a libai dependency and is not installed for its tests.
 Each lane records the actual OS, architecture, toolchain, Tcl and
-libcurl version. The Linux container jobs compare the checkout action's
-verified commit output against the requested SHA without altering Git's
-ownership policy. A fresh full C17 native test pass (ordinary C tests,
+libcurl version. The Linux container and native Windows UCRT64 jobs compare the checkout
+action's verified commit output against the requested SHA without altering
+Git's ownership policy or requiring a second Git installation inside MSYS2. A fresh full C17 native test pass (ordinary C tests,
 isolated loopback and Tcl fixtures, no real provider) is required.
 On the BSD lanes CMake explicitly uses the native Ninja package because
 CMake's Unix Makefiles generator produces an escaped-space dependency
