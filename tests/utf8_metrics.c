@@ -156,18 +156,21 @@ static void output_and_summary(void)
     ide_provider provider={.context=&f,.stream=run};
     libai_utf8_summary all={0},a={0},b={0};
     libai_utf8_meter meter={0};
+    const libai_text_output_result unwritten={.has_text=1,.text={"unwritten",9},
+        .metrics={.bytes=SIZE_MAX,.line_breaks=SIZE_MAX,.lines=SIZE_MAX,.ends_with_lf=2}};
     for (size_t split=0;split<=sizeof(sample);++split) {
         f.split=split;
         libai_text_output output;
-        libai_text_output_result captured;
-        libai_utf8_metrics m;
+        libai_text_output_result captured=unwritten;
+        libai_utf8_metrics m={0};
         assert(!libai_utf8_meter_reset(&meter));
         assert(!libai_text_output_init(&output,buffer,sizeof(buffer),libai_utf8_meter_sink,&meter));
         ide_provider_result result=ide_provider_execute(&provider,&request,libai_text_output_sink,&output);
         assert(result==IDE_PROVIDER_OK);
         assert(!libai_text_output_finish(&output,result,&captured));
         assert(!libai_utf8_meter_finish(&meter,result,&m));
-        assert(captured.text.len==sizeof(sample) && !memcmp(captured.text.data,sample,sizeof(sample)));
+        assert(captured.text.data==buffer && captured.text.len==sizeof(sample) &&
+            !memcmp(captured.text.data,sample,sizeof(sample)));
         assert(m.text.bytes==captured.metrics.bytes && m.text.line_breaks==1 &&
             m.text.lines==1 && m.text.ends_with_lf && m.scalars==9);
         assert(!libai_utf8_summary_add(&all,0,&m));
@@ -176,7 +179,7 @@ static void output_and_summary(void)
     const char broken[]={'a',(char)0xf0,(char)0x80};
     f=(fixture){broken,sizeof(broken),2};
     libai_text_output bad_output;
-    libai_text_output_result bad_captured;
+    libai_text_output_result bad_captured=unwritten;
     assert(!libai_utf8_meter_reset(&meter));
     assert(!libai_text_output_init(&bad_output,buffer,sizeof(buffer),libai_utf8_meter_sink,&meter));
     ide_provider_result bad_result=ide_provider_execute(&provider,&request,libai_text_output_sink,&bad_output);

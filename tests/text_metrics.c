@@ -28,8 +28,10 @@ static void check(const char *text,size_t n,size_t breaks,size_t lines,unsigned 
     libai_text_capture c;
     libai_text_meter meter={0};
     libai_text_capture_tee tee={&c,libai_text_meter_sink,&meter};
-    libai_text_metrics metrics;
-    ide_provider_text captured;
+    const ide_provider_text unwritten={"unwritten",9};
+    const libai_text_metrics unwritten_metrics={.bytes=SIZE_MAX,.line_breaks=SIZE_MAX,.lines=SIZE_MAX,.ends_with_lf=2};
+    libai_text_metrics metrics=unwritten_metrics;
+    ide_provider_text captured=unwritten;
     fixture f={text,n,0,0};
     ide_provider provider={.context=&f,.chat=run,.stream=run};
     const ide_provider_message message={IDE_PROVIDER_USER,{"hi",2}};
@@ -40,8 +42,10 @@ static void check(const char *text,size_t n,size_t breaks,size_t lines,unsigned 
         assert(!libai_text_capture_reset(&c) && !libai_text_meter_reset(&meter));
         ide_provider_result result=ide_provider_execute(&provider,&request,libai_text_capture_tee_sink,&tee);
         assert(result==IDE_PROVIDER_OK);
+        captured=unwritten;
         assert(!libai_text_capture_finish(&c,result,&captured) && captured.len==n);
-        assert(!memcmp(captured.data,text,n) && !captured.data[n]);
+        assert(captured.data==buffer && !memcmp(captured.data,text,n) && !captured.data[n]);
+        metrics=unwritten_metrics;
         assert(!libai_text_meter_finish(&meter,result,&metrics));
         assert(metrics.bytes==n && metrics.line_breaks==breaks &&
             metrics.lines==lines && metrics.ends_with_lf==lf);
@@ -50,8 +54,11 @@ static void check(const char *text,size_t n,size_t breaks,size_t lines,unsigned 
         f.failure=fail;
         assert(!libai_text_capture_reset(&c) && !libai_text_meter_reset(&meter));
         ide_provider_result result=ide_provider_execute(&provider,&request,libai_text_capture_tee_sink,&tee);
+        captured=unwritten;
         assert(libai_text_capture_finish(&c,result,&captured)==-1 && !captured.data && !captured.len);
-        assert(libai_text_meter_finish(&meter,result,&metrics)==-1 && !metrics.bytes && !metrics.lines);
+        metrics=unwritten_metrics;
+        assert(libai_text_meter_finish(&meter,result,&metrics)==-1 && !metrics.bytes && !metrics.lines &&
+            !metrics.line_breaks && !metrics.ends_with_lf);
     }
 }
 
@@ -108,22 +115,25 @@ int main(void)
     libai_text_capture c;
     libai_text_meter meter={0};
     libai_text_capture_tee tee={&c,refuse_done,&meter};
-    ide_provider_text view;
-    libai_text_metrics metrics;
+    const ide_provider_text unwritten={"unwritten",9};
+    ide_provider_text view=unwritten;
+    libai_text_metrics metrics={0};
     assert(!libai_text_capture_init(&c,buffer,sizeof(buffer)));
     assert(!libai_text_capture_tee_sink(IDE_PROVIDER_CONTENT,(ide_provider_text){"abc",3},&tee));
     assert(libai_text_capture_tee_sink(IDE_PROVIDER_DONE,(ide_provider_text){0},&tee)==-1);
-    assert(libai_text_capture_finish(&c,IDE_PROVIDER_OK,&view)==-1 && !view.data);
+    assert(libai_text_capture_finish(&c,IDE_PROVIDER_OK,&view)==-1 && !view.data && !view.len);
     assert(libai_text_meter_finish(&meter,IDE_PROVIDER_OK,&metrics)==-1);
     assert(!libai_text_capture_reset(&c) && !libai_text_meter_reset(&meter));
     tee.observer=libai_text_meter_sink;
     assert(libai_text_capture_tee_sink(IDE_PROVIDER_CONTENT,(ide_provider_text){"abcd",4},&tee)==-1);
     assert(!meter.bytes);
-    assert(libai_text_capture_finish(&c,IDE_PROVIDER_SINK,&view)==-1 && !view.data);
+    view=unwritten;
+    assert(libai_text_capture_finish(&c,IDE_PROVIDER_SINK,&view)==-1 && !view.data && !view.len);
     assert(!libai_text_capture_reset(&c) && !libai_text_meter_reset(&meter));
     tee.observer=refuse_content;
     assert(libai_text_capture_tee_sink(IDE_PROVIDER_CONTENT,(ide_provider_text){"a",1},&tee)==-1);
-    assert(libai_text_capture_finish(&c,IDE_PROVIDER_SINK,&view)==-1 && !view.data);
+    view=unwritten;
+    assert(libai_text_capture_finish(&c,IDE_PROVIDER_SINK,&view)==-1 && !view.data && !view.len);
     assert(!meter.bytes);
     /* Meter without a capture, independent of any buffer capacity. */
     assert(!libai_text_meter_reset(&meter));
