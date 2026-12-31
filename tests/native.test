@@ -70,18 +70,20 @@ test native-token-usage-summary-merge {Combine separate completion periods prese
     exec [native_test_binary token_usage_summary_merge]
     set ok 1
 } -result 1
-test native-freebsd-release-policy {Minimum FreeBSD userland release with numeric comparison and patch levels} -body {
+test native-freebsd-release-policy {Minimum FreeBSD version with numeric comparison and RELEASE/STABLE/CURRENT} -body {
     set actual {}
     foreach release {
         14.3-RELEASE 15.0-RELEASE-p9 15.1-RELEASE 15.1-RELEASE-p99
         15.2-RELEASE 15.2-RELEASE-p1 15.3-RELEASE-p7 15.10-RELEASE
         16.0-RELEASE 16.1-RELEASE-p2 15.2-STABLE 16.0-CURRENT
         15.2-BETA1 15.2-RC1 15.2 15.2-RELEASE-extra
+        15.1-STABLE 15.1-CURRENT 15.2-STABLE-p1 16.0-CURRENT-p1
+        15.02-STABLE 15.2-RELEASE-p01 15.2-CURRENT 15.10-STABLE
     } {
         lappend actual [::libai_ci::freebsd_release_supported $release]
     }
     set actual
-} -result {0 0 0 0 1 1 1 1 1 1 0 0 0 0 0 0}
+} -result {0 0 0 0 1 1 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 1 1}
 test native-freebsd-kernel-userland-policy {Both the running kernel and userland must meet the release minimum} -body {
     set actual {}
     foreach {kernel userland} {
@@ -95,11 +97,15 @@ test native-freebsd-kernel-userland-policy {Both the running kernel and userland
         16.0-CURRENT 15.2-RELEASE
         15.2-RELEASE {}
         {} 16.0-RELEASE
+        15.2-STABLE 15.2-STABLE
+        16.0-CURRENT 16.0-CURRENT
+        15.1-STABLE 16.0-CURRENT
+        16.0-CURRENT 15.1-STABLE
     } {
         lappend actual [::libai_ci::freebsd_releases_supported $kernel $userland]
     }
     set actual
-} -result {1 1 1 1 0 0 0 0 0 0}
+} -result {1 1 1 1 0 0 1 1 0 0 1 1 0 0}
 proc extract_test_api_version {definitions} {
     if {![info exists ::env(LIBAI_TEST_CMAKE)]} {
         return [exec awk -f [file join $::root tools api-version.awk] << $definitions]
