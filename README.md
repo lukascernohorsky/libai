@@ -887,6 +887,21 @@ poskytovatele i duplicitní položky; prázdný dotaz pořadí nemění.
 Při nedostatku místa se vrátí požadovaný počet položek bez změny
 výstupu. Nemění ID, přesný výběr ani neposílá požadavek.
 
+`LIBAI_HAVE_MODEL_LIST_RANKED_PAGE` adds
+`libai_model_list_query_ranked_page()` for a paginated relevance-ordered
+picker. It returns a bounded slice of the exact same ranked map, counts
+all matching rows, and uses the caller's page-sized index buffer only.
+The offset is a global ranked row; a zero-capacity count query or an
+out-of-range page succeeds without writing indices. Invalid list/query
+input does not change the supplied index buffer. Exact selection still
+uses the advertised ID and original index; a page is not a full row map.
+
+**Česky:** `libai_model_list_query_ranked_page()` umožní stránkování podle
+relevance bez uložení celé mapy. Vrací původní indexy a celkový počet
+shod, zachovává duplicity i pořadí uvnitř skupin. Offset je globální
+řádek po seřazení podle relevance. Prázdná stránka je platná; neplatná
+data nemění buffer indexů. Funkce neposílá požadavek poskytovateli.
+
 For a paginated picker, `LIBAI_HAVE_MODEL_LIST_QUERY_NAVIGATION` exposes
 `libai_model_list_query_row()` and `libai_model_list_query_index()` to
 translate between a global filtered row and original provider index

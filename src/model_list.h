@@ -486,6 +486,42 @@ static inline unsigned libai_model_list_match_rank(ide_provider_text id,
     return id.len==query.len?0u:1u;
 }
 
+/* Both complete maps and bounded pages use the same validated rank counts. */
+static inline int libai_model_list_rank_counts(const libai_model_list *list,
+    ide_provider_text query,unsigned flags,size_t counts[3])
+{
+    if (!libai_model_list_storage_valid(list) || (!query.data && query.len) ||
+        (flags & ~(LIBAI_MODEL_QUERY_ASCII_ICASE|LIBAI_MODEL_QUERY_PREFIX))) return -1;
+    counts[0]=counts[1]=counts[2]=0;
+    size_t start=0,match;
+    int result;
+    while ((result=libai_model_list_query_search(list,query,start,flags,&match))==1) {
+        ide_provider_text id;
+        if (libai_model_list_get(list,match,&id)) return -1;
+        ++counts[libai_model_list_match_rank(id,query,flags)];
+        start=match+1;
+    }
+    return result;
+}
+
+/* Visit the provider-ordered matches once and place each in its stable
+ * global rank position. Only rows in the requested slice are written. */
+static inline int libai_model_list_rank_fill(const libai_model_list *list,
+    ide_provider_text query,unsigned flags,const size_t counts[3],
+    size_t offset,size_t wanted,size_t *indices)
+{
+    size_t next[3]={0,counts[0],counts[0]+counts[1]},start=0,match;
+    int result;
+    while ((result=libai_model_list_query_search(list,query,start,flags,&match))==1) {
+        ide_provider_text id;
+        if (libai_model_list_get(list,match,&id)) return -1;
+        size_t row=next[libai_model_list_match_rank(id,query,flags)]++;
+        if (row>=offset && row-offset<wanted) indices[row-offset]=match;
+        start=match+1;
+    }
+    return result;
+}
+
 /* Optional relevance ordering for an interactive picker. Preserve
  * provider order and duplicate IDs within each rank. Two passes count
  * and fill a caller-owned index map without sorting or allocating.
@@ -499,30 +535,40 @@ static inline int libai_model_list_query_ranked_indices(const libai_model_list *
 {
     if (!required) return -1;
     *required=0;
-    if ((!indices && capacity) || !libai_model_list_storage_valid(list) ||
-        (!query.data && query.len) ||
-        (flags & ~(LIBAI_MODEL_QUERY_ASCII_ICASE|LIBAI_MODEL_QUERY_PREFIX))) return -1;
-    size_t counts[3]={0},start=0,match;
-    int result;
-    while ((result=libai_model_list_query_search(list,query,start,flags,&match))==1) {
-        ide_provider_text id;
-        if (libai_model_list_get(list,match,&id)) return -1;
-        ++counts[libai_model_list_match_rank(id,query,flags)];
-        start=match+1;
-    }
-    if (result<0) return -1;
+    size_t counts[3];
+    if ((!indices && capacity) || libai_model_list_rank_counts(list,query,flags,counts)) return -1;
     *required=counts[0]+counts[1]+counts[2];
     if (capacity<*required) return 1;
     if (!*required) return 0;
-    size_t next[3]={0,counts[0],counts[0]+counts[1]};
-    start=0;
-    while ((result=libai_model_list_query_search(list,query,start,flags,&match))==1) {
-        ide_provider_text id;
-        if (libai_model_list_get(list,match,&id)) return -1;
-        indices[next[libai_model_list_match_rank(id,query,flags)]++]=match;
-        start=match+1;
-    }
-    return result;
+    return libai_model_list_rank_fill(list,query,flags,counts,0,*required,indices);
+}
+
+#define LIBAI_HAVE_MODEL_LIST_RANKED_PAGE 1
+/* Slice the same relevance order as query_ranked_indices without a full
+ * index map. offset is a global ranked row; total counts all matches.
+ * At most capacity original indices are written, preserving duplicates
+ * and provider order within each rank. Empty/out-of-range pages succeed.
+ * NULL indices is allowed with capacity=0. Invalid input returns -1,
+ * leaves indices unchanged and clears distinct, non-null count outputs.
+ * The list, query, indices and count objects must be independent and
+ * unchanged (except outputs) throughout. No allocation or provider call. */
+static inline int libai_model_list_query_ranked_page(const libai_model_list *list,
+    ide_provider_text query,unsigned flags,size_t offset,size_t *indices,size_t capacity,
+    size_t *written,size_t *total)
+{
+    if (!written || !total || written==total) return -1;
+    *written=0;
+    *total=0;
+    size_t counts[3];
+    if ((!indices && capacity) || libai_model_list_rank_counts(list,query,flags,counts)) return -1;
+    size_t count=counts[0]+counts[1]+counts[2];
+    if (!capacity || offset>=count) { *total=count; return 0; }
+    size_t wanted=count-offset;
+    if (wanted>capacity) wanted=capacity;
+    if (libai_model_list_rank_fill(list,query,flags,counts,offset,wanted,indices)) return -1;
+    *written=wanted;
+    *total=count;
+    return 0;
 }
 
 #define LIBAI_HAVE_MODEL_LIST_MAPPED_ROW 1

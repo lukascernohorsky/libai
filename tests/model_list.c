@@ -120,10 +120,19 @@ static int verify_query_case(const libai_model_list *list,ide_provider_text quer
             CHECK(written==want && total==count);
             for (size_t k=0;k<written;++k) CHECK(page[k]==expected[offset+k]);
             for (size_t k=written;k<7;++k) CHECK(page[k]==SIZE_MAX);
+            for (size_t k=0;k<7;++k) page[k]=SIZE_MAX;
+            written=total=999;
+            CHECK(!libai_model_list_query_ranked_page(list,query,flags,offset,
+                cap?page:NULL,cap,&written,&total));
+            CHECK(written==want && total==count);
+            for (size_t k=0;k<written;++k) CHECK(page[k]==ranked[offset+k]);
+            for (size_t k=written;k<7;++k) CHECK(page[k]==SIZE_MAX);
         }
     }
     size_t written=999,total=999,one=SIZE_MAX;
     CHECK(!libai_model_list_query_page(list,query,flags,SIZE_MAX,&one,1,&written,&total) &&
+        !written && total==count && one==SIZE_MAX);
+    CHECK(!libai_model_list_query_ranked_page(list,query,flags,SIZE_MAX,&one,1,&written,&total) &&
         !written && total==count && one==SIZE_MAX);
     return 0;
 }
@@ -176,12 +185,21 @@ static int verify_query_modes(void)
     CHECK(libai_model_list_query_indices(&list,q,4u,map,6,&total)==-1 && total==0);
     CHECK(libai_model_list_query_ranked_indices(&list,q,4u,map,6,&total)==-1 && total==0);
     CHECK(libai_model_list_query_ranked_indices(&list,q,ic,NULL,1,&total)==-1 && total==0);
+    CHECK(libai_model_list_query_ranked_page(&list,q,4u,0,map,6,&written,&total)==-1 && !written && !total);
+    CHECK(libai_model_list_query_ranked_page(NULL,q,ic,0,map,6,&written,&total)==-1 && !written && !total);
+    CHECK(libai_model_list_query_ranked_page(&list,(ide_provider_text){NULL,1},ic,0,map,6,&written,&total)==-1 && !written && !total);
+    CHECK(libai_model_list_query_ranked_page(&list,q,ic,0,NULL,1,&written,&total)==-1 && !written && !total);
+    CHECK(libai_model_list_query_ranked_page(&list,q,ic,0,map,6,&written,&written)==-1);
+    CHECK(libai_model_list_query_ranked_page(&list,q,ic,0,map,6,NULL,&total)==-1);
+    CHECK(libai_model_list_query_ranked_page(&list,q,ic,0,map,6,&written,NULL)==-1);
     CHECK(libai_model_list_query_sorted_indices(&list,q,ic,NULL,1,&total)==-1 && total==0);
     libai_model_list_entry saved=entries[5];
     entries[5].offset=SIZE_MAX;
     CHECK(libai_model_list_get(&list,5,&view)==-1 && !view.data && !view.len);
     CHECK(libai_model_list_query_indices(&list,q,ic,map,6,&total)==-1 && total==0);
     CHECK(libai_model_list_query_ranked_indices(&list,q,ic,map,6,&total)==-1 && total==0);
+    CHECK(libai_model_list_query_ranked_page(&list,q,ic,0,map,1,&written,&total)==-1 && !written && !total);
+    CHECK(libai_model_list_query_ranked_page(&list,q,ic,SIZE_MAX,NULL,0,&written,&total)==-1 && !written && !total);
     CHECK(libai_model_list_query_select(&list,q,ic,(ide_provider_text){"Alpha:latest",12},
         1,&pick,&nav)==-1 && !pick.id.data && pick.kind==LIBAI_MODEL_SELECTION_NONE && nav==SIZE_MAX);
     for (size_t i=0;i<6;++i) CHECK(map[i]==SIZE_MAX);
@@ -194,6 +212,38 @@ static int verify_query_modes(void)
     CHECK(libai_model_list_get(&list,0,&view)==-1);
     list.count=6;
     CHECK(!libai_model_list_get(&list,5,&view));
+    return 0;
+}
+
+static int verify_large_ranked_page(void)
+{
+    enum {rank_size=1024, count=rank_size*3};
+    static char storage[count*9];
+    static libai_model_list_entry entries[count];
+    libai_model_list list=libai_model_list_begin(storage,sizeof storage,entries,count);
+    const ide_provider_text ids[]={{"xalpha",6},{"alpha:q",7},{"alpha",5}};
+    for (size_t i=0;i<count;++i)
+        CHECK(!libai_model_list_sink(IDE_PROVIDER_MODEL,ids[i%3],&list));
+    const size_t offsets[]={0,rank_size-1,rank_size,2*rank_size-1,2*rank_size,
+        count-1,count,SIZE_MAX};
+    ide_provider_text query={"alpha",5};
+    for (size_t i=0;i<sizeof offsets/sizeof offsets[0];++i) {
+        size_t page[4]={SIZE_MAX,SIZE_MAX,SIZE_MAX,SIZE_MAX},written=999,total=999;
+        size_t offset=offsets[i],want=offset<count?count-offset:0;
+        if (want>3) want=3;
+        CHECK(!libai_model_list_query_ranked_page(&list,query,0,offset,page,3,&written,&total));
+        CHECK(total==count && written==want);
+        for (size_t k=0;k<written;++k) {
+            size_t row=offset+k;
+            CHECK(page[k]==3*(row%rank_size)+(2-row/rank_size));
+        }
+        for (size_t k=written;k<4;++k) CHECK(page[k]==SIZE_MAX);
+    }
+    CHECK(list.count==count);
+    libai_model_list empty=libai_model_list_begin(NULL,0,NULL,0);
+    size_t written=999,total=999,page=SIZE_MAX;
+    CHECK(!libai_model_list_query_ranked_page(&empty,query,0,0,&page,1,&written,&total));
+    CHECK(!written && !total && page==SIZE_MAX);
     return 0;
 }
 
@@ -223,6 +273,7 @@ int main(void)
 {
     CHECK(!verify_query_modes());
     CHECK(!verify_ranked_picker());
+    CHECK(!verify_large_ranked_page());
     char storage[128];
     libai_model_list_entry entries[4];
     libai_model_list list=libai_model_list_begin(storage,sizeof storage,entries,4);
