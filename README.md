@@ -194,7 +194,17 @@ public headers and LICENSE, checks versioned metadata, compiles each
 installed header independently, and runs an exact-version installed API
 consumer.
 
-The opt-in workflow runs only on explicit
+A push to the permanent `develop` branch whose tip commit message
+contains `[libai-full]` (case-insensitive GitHub Actions marker) selects
+all seven native operating-system lanes. Routine `develop` pushes skip
+the extended jobs and use the standard CI workflows. Use the marker for
+an explicit follow-up full qualification after the standard C17 and
+native-make CI (including incremental/configuration and package checks)
+has succeeded; the extended matrix is not a substitute for those checks.
+The marked push does not repeat baseline jobs, and no new test branch is
+needed. A workflow-only follow-up must not change the qualified source.
+
+For compatibility, the opt-in workflow also accepts explicit
 `tests/libai-platform-unix-*` (five Linux/BSD lanes),
 `tests/libai-platform-desktop-*` (two desktop lanes), or
 `tests/libai-platform-all-*` branches, or manual dispatch with the
@@ -203,8 +213,8 @@ every selected lane and records whether the qualification is partial or
 full. Deliberately unselected lanes are not a successful qualification of
 those platforms. This keeps macOS scheduling independent of Linux/BSD
 and avoids duplicate automatic native jobs. The explicit test-ref pushes
-also skip the unchanged baseline Ubuntu jobs; ordinary main and non-test
-PR qualification still uses them.
+also skip the unchanged baseline Ubuntu jobs; ordinary develop/main
+pushes and non-draft PR qualification still use them.
 The existing FreeBSD numeric minimum and running-kernel/userland checks
 apply unchanged; STABLE, CURRENT, BETA and RC observations retain their
 actual branch identity.
@@ -231,6 +241,10 @@ systém musí sestavit knihovnu, dokončit C/Tcl testy včetně lokálních
 síťových fixture a ověřit instalovaný, přemístěný SDK nezávislým
 spotřebitelem. Tk není závislost. Linux/BSD a desktop lze kvalifikovat
 samostatně; zelený dílčí běh není kvalifikací všech systémů.
+Značka `[libai-full]` v posledním commitu při push do `develop` spustí
+celých sedm nativních běhů bez dočasné větve. Běžný push spustí standardní
+CI; značku používejte až po jeho úspěchu. Jedinečné kontroly standardního
+CI nejsou nahrazeny rozšířenou maticí.
 
 ### Optional standalone CMake build
 

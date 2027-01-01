@@ -1,9 +1,9 @@
 name: Extended native platform qualification
-# Opt-in candidate qualification. Normal pushes/PRs retain the existing
-# Ubuntu GNU/BSD Make, C17, package and defensive workflows.
+# Opt-in candidate qualification. An explicit [libai-full] develop push
+# selects all seven native lanes; routine pushes still use baseline CI.
 on:
   push:
-    branches: ['tests/libai-platform-unix-*', 'tests/libai-platform-desktop-*', 'tests/libai-platform-all-*']
+    branches: [develop, 'tests/libai-platform-unix-*', 'tests/libai-platform-desktop-*', 'tests/libai-platform-all-*']
   workflow_dispatch:
     inputs:
       scope:
@@ -21,7 +21,7 @@ env:
   CFLAGS: -O2 -Wall -Wextra -Wpedantic -Werror
 jobs:
   linux:
-    if: (github.event_name == 'workflow_dispatch' && inputs.scope != 'desktop') || (github.event_name == 'push' && (startsWith(github.ref_name, 'tests/libai-platform-unix-') || startsWith(github.ref_name, 'tests/libai-platform-all-')))
+    if: (github.event_name == 'workflow_dispatch' && inputs.scope != 'desktop') || (github.event_name == 'push' && (startsWith(github.ref_name, 'tests/libai-platform-unix-') || startsWith(github.ref_name, 'tests/libai-platform-all-') || (github.ref_name == 'develop' && contains(github.event.head_commit.message, '[libai-full]'))))
     name: Native Linux (${{ matrix.distribution }})
     runs-on: ubuntu-24.04
     container: ${{ matrix.image }}
@@ -69,7 +69,7 @@ jobs:
       - name: Native Make, CMake and installed SDK qualification
         run: tclsh ci/platform-qualification.tcl --os=Linux --make=make --work="$RUNNER_TEMP/platform-check"
   freebsd:
-    if: (github.event_name == 'workflow_dispatch' && inputs.scope != 'desktop') || (github.event_name == 'push' && (startsWith(github.ref_name, 'tests/libai-platform-unix-') || startsWith(github.ref_name, 'tests/libai-platform-all-')))
+    if: (github.event_name == 'workflow_dispatch' && inputs.scope != 'desktop') || (github.event_name == 'push' && (startsWith(github.ref_name, 'tests/libai-platform-unix-') || startsWith(github.ref_name, 'tests/libai-platform-all-') || (github.ref_name == 'develop' && contains(github.event.head_commit.message, '[libai-full]'))))
     name: Native FreeBSD 15.2
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -96,7 +96,7 @@ jobs:
             work="$(mktemp -d /tmp/libai-platform.XXXXXX)"
             tclsh8.6 ci/platform-qualification.tcl --os=FreeBSD --make=make --generator=Ninja --work="$work/check" --cmake-prefix=/usr/local
   netbsd:
-    if: (github.event_name == 'workflow_dispatch' && inputs.scope != 'desktop') || (github.event_name == 'push' && (startsWith(github.ref_name, 'tests/libai-platform-unix-') || startsWith(github.ref_name, 'tests/libai-platform-all-')))
+    if: (github.event_name == 'workflow_dispatch' && inputs.scope != 'desktop') || (github.event_name == 'push' && (startsWith(github.ref_name, 'tests/libai-platform-unix-') || startsWith(github.ref_name, 'tests/libai-platform-all-') || (github.ref_name == 'develop' && contains(github.event.head_commit.message, '[libai-full]'))))
     name: Native NetBSD 11.1
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -124,7 +124,7 @@ jobs:
             work="$(mktemp -d /tmp/libai-platform.XXXXXX)"
             tclsh ci/platform-qualification.tcl --os=NetBSD --make=make --generator=Ninja --work="$work/check" --cmake-prefix=/usr/pkg
   openbsd:
-    if: (github.event_name == 'workflow_dispatch' && inputs.scope != 'desktop') || (github.event_name == 'push' && (startsWith(github.ref_name, 'tests/libai-platform-unix-') || startsWith(github.ref_name, 'tests/libai-platform-all-')))
+    if: (github.event_name == 'workflow_dispatch' && inputs.scope != 'desktop') || (github.event_name == 'push' && (startsWith(github.ref_name, 'tests/libai-platform-unix-') || startsWith(github.ref_name, 'tests/libai-platform-all-') || (github.ref_name == 'develop' && contains(github.event.head_commit.message, '[libai-full]'))))
     name: Native OpenBSD 8.0
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -152,7 +152,7 @@ jobs:
             work="$(mktemp -d /tmp/libai-platform.XXXXXX)"
             tclsh8.6 ci/platform-qualification.tcl --os=OpenBSD --make=gmake --generator=Ninja --work="$work/check" --cmake-prefix=/usr/local
   macos:
-    if: (github.event_name == 'workflow_dispatch' && inputs.scope != 'unix') || (github.event_name == 'push' && (startsWith(github.ref_name, 'tests/libai-platform-desktop-') || startsWith(github.ref_name, 'tests/libai-platform-all-')))
+    if: (github.event_name == 'workflow_dispatch' && inputs.scope != 'unix') || (github.event_name == 'push' && (startsWith(github.ref_name, 'tests/libai-platform-desktop-') || startsWith(github.ref_name, 'tests/libai-platform-all-') || (github.ref_name == 'develop' && contains(github.event.head_commit.message, '[libai-full]'))))
     name: Native macOS
     runs-on: macos-latest
     timeout-minutes: 45
@@ -175,7 +175,7 @@ jobs:
           pkg-config --modversion libcurl
           tclsh ci/platform-qualification.tcl --os=Darwin --make=make --work="$RUNNER_TEMP/platform-check" "--cmake-prefix=$curl;$tcl"
   windows:
-    if: (github.event_name == 'workflow_dispatch' && inputs.scope != 'unix') || (github.event_name == 'push' && (startsWith(github.ref_name, 'tests/libai-platform-desktop-') || startsWith(github.ref_name, 'tests/libai-platform-all-')))
+    if: (github.event_name == 'workflow_dispatch' && inputs.scope != 'unix') || (github.event_name == 'push' && (startsWith(github.ref_name, 'tests/libai-platform-desktop-') || startsWith(github.ref_name, 'tests/libai-platform-all-') || (github.ref_name == 'develop' && contains(github.event.head_commit.message, '[libai-full]'))))
     name: Native Windows UCRT64
     runs-on: windows-2025
     timeout-minutes: 45
@@ -214,7 +214,7 @@ jobs:
           tclsh ci/platform-qualification.tcl --os=Windows --generator=Ninja --work="$(cygpath -m "$work")/check" --cmake-prefix="$(cygpath -m /ucrt64)"
   qualification:
     name: Verify the selected scope
-    if: always()
+    if: always() && (github.event_name != 'push' || github.ref_name != 'develop' || contains(github.event.head_commit.message, '[libai-full]'))
     runs-on: ubuntu-24.04
     timeout-minutes: 2
     needs: [linux, freebsd, netbsd, openbsd, macos, windows]
@@ -222,6 +222,7 @@ jobs:
       EVENT_NAME: ${{ github.event_name }}
       REF_NAME: ${{ github.ref_name }}
       INPUT_SCOPE: ${{ inputs.scope }}
+      FULL_MARKER: ${{ contains(github.event.head_commit.message, '[libai-full]') }}
       UNIX_RESULTS: ${{ needs.linux.result }} ${{ needs.freebsd.result }} ${{ needs.netbsd.result }} ${{ needs.openbsd.result }}
       DESKTOP_RESULTS: ${{ needs.macos.result }} ${{ needs.windows.result }}
     steps:
@@ -235,6 +236,7 @@ jobs:
                 tests/libai-platform-unix-*) scope=unix ;;
                 tests/libai-platform-desktop-*) scope=desktop ;;
                 tests/libai-platform-all-*) scope=all ;;
+                develop) test "$FULL_MARKER" = true; scope=all ;;
                 *) exit 1 ;;
               esac ;;
             workflow_dispatch) scope="$INPUT_SCOPE" ;;

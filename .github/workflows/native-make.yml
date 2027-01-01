@@ -8,8 +8,8 @@ permissions:
   contents: read
 jobs:
   native:
-    # Drafts and dedicated platform test-ref pushes do not reserve baseline runner slots.
-    if: (github.event_name != 'pull_request' || !github.event.pull_request.draft) && (github.event_name != 'push' || (!startsWith(github.ref, 'refs/heads/draft/') && !startsWith(github.ref, 'refs/heads/tests/libai-platform-unix-') && !startsWith(github.ref, 'refs/heads/tests/libai-platform-desktop-') && !startsWith(github.ref, 'refs/heads/tests/libai-platform-all-')))
+    # Drafts, dedicated platform refs and an explicit full develop push skip duplicate baseline jobs.
+    if: (github.event_name != 'pull_request' || !github.event.pull_request.draft) && (github.event_name != 'push' || (!startsWith(github.ref, 'refs/heads/draft/') && !startsWith(github.ref, 'refs/heads/tests/libai-platform-unix-') && !startsWith(github.ref, 'refs/heads/tests/libai-platform-desktop-') && !startsWith(github.ref, 'refs/heads/tests/libai-platform-all-') && !(github.ref_name == 'develop' && contains(github.event.head_commit.message, '[libai-full]'))))
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
