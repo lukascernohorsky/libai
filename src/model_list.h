@@ -571,6 +571,47 @@ static inline int libai_model_list_query_ranked_page(const libai_model_list *lis
     return 0;
 }
 
+#define LIBAI_HAVE_MODEL_LIST_RANKED_NAVIGATION 1
+/* Translate a global ranked row to the original advertised index, using
+ * the same ordering as ranked_page. Return 1 when visible, 0 when beyond
+ * the eligible rows, -1 when invalid. Index is SIZE_MAX unless found. */
+static inline int libai_model_list_query_ranked_row(const libai_model_list *list,
+    ide_provider_text query,unsigned flags,size_t row,size_t *index)
+{
+    if (!index) return -1;
+    *index=SIZE_MAX;
+    size_t found=SIZE_MAX,written,total;
+    if (libai_model_list_query_ranked_page(list,query,flags,row,&found,1,
+            &written,&total)) return -1;
+    if (!written) return 0;
+    *index=found;
+    return 1;
+}
+
+/* Inverse of ranked_row for an original index, preserving duplicate rows.
+ * A valid but hidden index has no ranked row; an out-of-range index is an
+ * invalid argument. Validate the entire list before publishing. */
+static inline int libai_model_list_query_ranked_index(const libai_model_list *list,
+    ide_provider_text query,unsigned flags,size_t index,size_t *row)
+{
+    if (!row) return -1;
+    *row=SIZE_MAX;
+    size_t counts[3];
+    if (!list || index>=list->count ||
+        libai_model_list_rank_counts(list,query,flags,counts)) return -1;
+    size_t next[3]={0,counts[0],counts[0]+counts[1]},start=0,match;
+    int result;
+    while ((result=libai_model_list_query_search(list,query,start,flags,&match))==1) {
+        ide_provider_text id;
+        if (libai_model_list_get(list,match,&id)) return -1;
+        size_t position=next[libai_model_list_match_rank(id,query,flags)]++;
+        if (match==index) { *row=position; return 1; }
+        if (match>index) return 0;
+        start=match+1;
+    }
+    return result;
+}
+
 #define LIBAI_HAVE_MODEL_LIST_MAPPED_ROW 1
 /* Locate the original advertised index in a caller-owned row map returned
  * by filter_indices or sorted_indices. Return 1 when visible, 0 when hidden,
@@ -667,6 +708,48 @@ static inline int libai_model_list_query_select(const libai_model_list *list,
     return 0;
 }
 
+#define LIBAI_HAVE_MODEL_LIST_RANKED_SELECTION 1
+/* Restore an exact ID among ranked visible rows. If explicitly enabled,
+ * fallback is the first ranked row (not the first provider-order match).
+ * Like ranked_page, validate the entire list before publishing any result.
+ * Neither a full map nor additional storage is needed. No selection is
+ * changed outside the caller's distinct output objects; no provider call. */
+static inline int libai_model_list_query_ranked_select(const libai_model_list *list,
+    ide_provider_text query,unsigned flags,ide_provider_text previous,int select_first,
+    libai_model_selection *out,size_t *row)
+{
+    if (!out || !row) return -1;
+    *out=(libai_model_selection){LIBAI_MODEL_SELECTION_NONE,SIZE_MAX,{0}};
+    *row=SIZE_MAX;
+    size_t counts[3];
+    if ((!previous.data && previous.len) ||
+        libai_model_list_rank_counts(list,query,flags,counts)) return -1;
+    size_t next[3]={0,counts[0],counts[0]+counts[1]},start=0,match;
+    size_t chosen_row=SIZE_MAX;
+    libai_model_selection chosen={LIBAI_MODEL_SELECTION_NONE,SIZE_MAX,{0}};
+    int result;
+    while ((result=libai_model_list_query_search(list,query,start,flags,&match))==1) {
+        ide_provider_text id;
+        if (libai_model_list_get(list,match,&id)) return -1;
+        size_t position=next[libai_model_list_match_rank(id,query,flags)]++;
+        if (previous.len && id.len==previous.len &&
+            !memcmp(id.data,previous.data,previous.len)) {
+            chosen=(libai_model_selection){LIBAI_MODEL_SELECTION_EXACT,match,id};
+            chosen_row=position;
+            break; /* Identical IDs share a rank; first provider match wins. */
+        }
+        if (select_first && !position) {
+            chosen=(libai_model_selection){LIBAI_MODEL_SELECTION_FIRST,match,id};
+            chosen_row=position;
+        }
+        start=match+1;
+    }
+    if (result<0) return -1;
+    *out=chosen;
+    *row=chosen_row;
+    return 0;
+}
+
 #define LIBAI_HAVE_MODEL_LIST_MAPPED_SELECTION 1
 /* Restore an exact ID among visible rows, optionally choosing the first
  * visible model when absent. Duplicate IDs select the first mapped row.
@@ -755,12 +838,12 @@ typedef struct {
  * A zero-capacity page (NULL indices) still returns the global selection.
  * After a changed refresh only the returned view points to the new current.
  */
-static inline ide_provider_result libai_model_list_refresh_view(
+static inline ide_provider_result libai_model_list_refresh_view_impl(
     libai_model_list *current,libai_model_list *spare,
     libai_model_list_decoder decode,const char *response,size_t length,
     ide_provider_text query,unsigned flags,size_t offset,size_t *indices,
     size_t capacity,ide_provider_text previous,int select_first,
-    libai_model_list_view *view)
+    libai_model_list_view *view,int ranked)
 {
     if (!view || (!indices && capacity) || (!query.data && query.len) ||
         (!previous.data && previous.len) ||
@@ -779,10 +862,16 @@ static inline ide_provider_result libai_model_list_refresh_view(
         libai_model_list_reset(spare);
         return result;
     }
-    if (libai_model_list_query_select(&next,query,flags,previous,select_first,
-        &prepared.selection,&prepared.selected_row) ||
+    int selection_result=ranked?
+        libai_model_list_query_ranked_select(&next,query,flags,previous,select_first,
+            &prepared.selection,&prepared.selected_row):
+        libai_model_list_query_select(&next,query,flags,previous,select_first,
+            &prepared.selection,&prepared.selected_row);
+    if (selection_result || (ranked?
+        libai_model_list_query_ranked_page(&next,query,flags,offset,indices,capacity,
+            &prepared.written,&prepared.total):
         libai_model_list_query_page(&next,query,flags,offset,indices,capacity,
-            &prepared.written,&prepared.total)) {
+            &prepared.written,&prepared.total))) {
         libai_model_list_reset(spare);
         return IDE_PROVIDER_INVALID;
     }
@@ -792,5 +881,30 @@ static inline ide_provider_result libai_model_list_refresh_view(
     *spare=scratch;
     *view=prepared;
     return IDE_PROVIDER_OK;
+}
+
+static inline ide_provider_result libai_model_list_refresh_view(
+    libai_model_list *current,libai_model_list *spare,
+    libai_model_list_decoder decode,const char *response,size_t length,
+    ide_provider_text query,unsigned flags,size_t offset,size_t *indices,
+    size_t capacity,ide_provider_text previous,int select_first,
+    libai_model_list_view *view)
+{
+    return libai_model_list_refresh_view_impl(current,spare,decode,response,length,
+        query,flags,offset,indices,capacity,previous,select_first,view,0);
+}
+
+#define LIBAI_HAVE_MODEL_LIST_REFRESH_RANKED_VIEW 1
+/* Same transactional refresh contract; rows and optional first-fallback use
+ * relevance order, never provider order. No change to the original API. */
+static inline ide_provider_result libai_model_list_refresh_ranked_view(
+    libai_model_list *current,libai_model_list *spare,
+    libai_model_list_decoder decode,const char *response,size_t length,
+    ide_provider_text query,unsigned flags,size_t offset,size_t *indices,
+    size_t capacity,ide_provider_text previous,int select_first,
+    libai_model_list_view *view)
+{
+    return libai_model_list_refresh_view_impl(current,spare,decode,response,length,
+        query,flags,offset,indices,capacity,previous,select_first,view,1);
 }
 #endif

@@ -22,7 +22,7 @@
     LIBAI_HAVE_MODEL_LIST_COPY_ID != 1 || LIBAI_HAVE_MODEL_LIST_SEARCH != 1 || \
     LIBAI_HAVE_MODEL_LIST_FILTER_ROWS != 1 || LIBAI_HAVE_MODEL_LIST_FILTER_INDEX != 1 || \
     LIBAI_HAVE_MODEL_LIST_FILTER_INDICES != 1 || LIBAI_HAVE_MODEL_LIST_FILTER_PAGE != 1 || LIBAI_HAVE_MODEL_LIST_QUERY != 1 || LIBAI_HAVE_MODEL_LIST_QUERY_MAP != 1 || LIBAI_HAVE_MODEL_LIST_QUERY_NAVIGATION != 1 || LIBAI_HAVE_MODEL_LIST_QUERY_SELECTION != 1 || LIBAI_HAVE_MODEL_LIST_REFRESH_VIEW != 1 || LIBAI_HAVE_MODEL_LIST_SORTED_INDICES != 1 || \
-    LIBAI_HAVE_MODEL_LIST_RANKED_INDICES != 1 || LIBAI_HAVE_MODEL_LIST_RANKED_PAGE != 1 || LIBAI_HAVE_MODEL_LIST_MAPPED_ROW != 1 || LIBAI_HAVE_MODEL_LIST_SELECTION != 1 || \
+    LIBAI_HAVE_MODEL_LIST_RANKED_INDICES != 1 || LIBAI_HAVE_MODEL_LIST_RANKED_PAGE != 1 || LIBAI_HAVE_MODEL_LIST_RANKED_NAVIGATION != 1 || LIBAI_HAVE_MODEL_LIST_RANKED_SELECTION != 1 || LIBAI_HAVE_MODEL_LIST_REFRESH_RANKED_VIEW != 1 || LIBAI_HAVE_MODEL_LIST_MAPPED_ROW != 1 || LIBAI_HAVE_MODEL_LIST_SELECTION != 1 || \
     LIBAI_HAVE_MODEL_LIST_MAPPED_SELECTION != 1 || LIBAI_HAVE_MODEL_LIST_UNIQUE_MAP != 1 || \
     LIBAI_HAVE_MODEL_LIST_REFRESH != 1 || \
     LIBAI_HAVE_MODEL_LIST_STABLE_REFRESH != 1 || LIBAI_HAVE_TEXT_CAPTURE != 1 || LIBAI_HAVE_TEXT_CAPTURE_TEE != 1 || LIBAI_HAVE_TEXT_METRICS != 1 || LIBAI_HAVE_TEXT_OUTPUT != 1
@@ -250,6 +250,13 @@ int main(void)
     if (libai_model_list_query_ranked_page(&model_list,(ide_provider_text){"LOC",3},
         LIBAI_MODEL_QUERY_ASCII_ICASE,0,mapping,1,&page_written,&page_total) ||
         page_written!=1 || page_total!=1 || mapping[0]!=0) return 36;
+    if (libai_model_list_query_ranked_row(&model_list,(ide_provider_text){"LOC",3},
+        LIBAI_MODEL_QUERY_ASCII_ICASE,0,&row)!=1 || row!=0 ||
+        libai_model_list_query_ranked_index(&model_list,(ide_provider_text){"LOC",3},
+        LIBAI_MODEL_QUERY_ASCII_ICASE,0,&row)!=1 || row!=0 ||
+        libai_model_list_query_ranked_select(&model_list,(ide_provider_text){"LOC",3},
+        LIBAI_MODEL_QUERY_ASCII_ICASE,(ide_provider_text){"local",5},0,&selected,&row) ||
+        selected.kind!=LIBAI_MODEL_SELECTION_EXACT || selected.index!=0 || row!=0) return 37;
     if (libai_model_list_query_row(&model_list,(ide_provider_text){"LOC",3},
         LIBAI_MODEL_QUERY_ASCII_ICASE,0,&row)!=1 || row!=0 ||
         libai_model_list_query_index(&model_list,(ide_provider_text){"LOC",3},
@@ -288,6 +295,12 @@ int main(void)
             &view)!=IDE_PROVIDER_OK || view.changed || view.total!=1 ||
             view.written!=1 || mapping[0]!=0 || view.selected_row!=0 ||
             view.selection.id.data!=before) return 118;
+        if (libai_model_list_refresh_ranked_view(&model_list,&spare,libai_llama_models_decode,
+            models,sizeof models-1,(ide_provider_text){"LOC",3},
+            LIBAI_MODEL_QUERY_ASCII_ICASE,0,mapping,1,model_id,0,
+            &view)!=IDE_PROVIDER_OK || view.changed || view.total!=1 ||
+            view.written!=1 || mapping[0]!=0 || view.selected_row!=0 ||
+            view.selection.id.data!=before) return 119;
     }
     libai_usage_summary summary={0};
     libai_token_usage cumulative;

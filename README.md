@@ -902,6 +902,30 @@ shod, zachovává duplicity i pořadí uvnitř skupin. Offset je globální
 řádek po seřazení podle relevance. Prázdná stránka je platná; neplatná
 data nemění buffer indexů. Funkce neposílá požadavek poskytovateli.
 
+`LIBAI_HAVE_MODEL_LIST_RANKED_NAVIGATION` exposes
+`libai_model_list_query_ranked_row()` and `libai_model_list_query_ranked_index()`:
+translate directly between a global relevance-ordered row and original
+provider index without building a complete map. Hidden indices and rows
+outside the page order return 0, invalid input returns -1, and the output
+is SIZE_MAX unless found. `LIBAI_HAVE_MODEL_LIST_RANKED_SELECTION` adds
+`libai_model_list_query_ranked_select()`; exact ID matching is byte-for-byte,
+duplicates select the first matching row and optional fallback is the first
+ranked row, not the first provider response. No fallback is automatic.
+
+For a coordinated refresh, `LIBAI_HAVE_MODEL_LIST_REFRESH_RANKED_VIEW`
+adds `libai_model_list_refresh_ranked_view()`. It decodes once into the
+existing independent spare storage, publishes only the completed page,
+preserves exact selection and global ranked position even outside that
+page, retains equal ordered list storage, and leaves published outputs
+unchanged on failure. All functions are additive, caller-owned, headless
+and do not request provider data.
+
+**Česky:** Nové funkce umožní přeložit globální řádek dle relevance na
+původní index i naopak, zachovat přesné ID při výběru a obnovit seznam
+a stránku v jedné transakci. Duplicity zůstávají, náhradní první
+seřazená položka je možná jen výslovně. Bez kopie celé mapy, nové
+závislosti či požadavku na poskytovatele.
+
 For a paginated picker, `LIBAI_HAVE_MODEL_LIST_QUERY_NAVIGATION` exposes
 `libai_model_list_query_row()` and `libai_model_list_query_index()` to
 translate between a global filtered row and original provider index
