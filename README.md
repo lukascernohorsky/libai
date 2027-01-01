@@ -414,6 +414,29 @@ streaming, discard partial output on failure. Offline model-list decoding
 and arithmetic helpers need no HTTP initialization. No automatic fallback
 or tools are provided by this library.
 
+The synchronous dispatcher also guards custom adapters at the caller's
+event boundary. It stops forwarding events after the first sink refusal
+or cancellation, even when an adapter mistakenly calls its sink again.
+Cancellation observed by the final return check takes precedence over
+the adapter result. A false success after sink refusal becomes
+`IDE_PROVIDER_SINK`; without cancellation, an explicit adapter error
+remains intact. Error and usage outputs still follow the existing
+return-status contract; failed or cancelled operations retain no usage.
+Already accepted visible fragments remain provisional and must still be
+discarded by the caller when a request fails. An adapter must cooperate
+by stopping promptly; the dispatcher does not terminate adapter code.
+
+The native provider lifecycle fixture exercises these conditions for
+models, chat and stream, including cancellation before, during and after
+event delivery, adapter errors, ignored consumer refusal, and a request
+without a cancellation token. No live model or transport is used.
+
+**Česky:** Společný dispatcher po odmítnutí sinku nebo zrušení požadavku
+nepředává další události ani od vlastního adaptéru. Zrušení při návratu má
+přednost; chybně nahlášený úspěch po odmítnutí je `IDE_PROVIDER_SINK`.
+Neúspěšný výsledek nepublikuje tokenové měření; dřívější fragmenty
+zůstávají provizorní. Samotný adaptér musí ukončit práci kooperativně.
+
 ### Verification scope
 
 Recorded development checkpoints (25 December 2026):

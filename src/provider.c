@@ -14,6 +14,28 @@ _Static_assert(LIBAI_API_VERSION_PATCH == LIBAI_EXPECT_VERSION_PATCH,
 #endif
 #define MAX_BYTES 1048576u
 #define MAX_MESSAGES 1024u
+
+/* Enforce the caller's synchronous event boundary even for a custom
+ * provider that accidentally continues after cancellation or refusal.
+ * The adapter still owns its operation and must stop promptly. */
+typedef struct {
+    ide_provider_sink sink;
+    void *arg;
+    const ide_cancel *cancel;
+    int rejected;
+} dispatch_guard;
+
+static int dispatch_event(ide_provider_event event,ide_provider_text text,void *arg)
+{
+    dispatch_guard *guard=arg;
+    if (guard->rejected || ide_cancelled(guard->cancel)) return -1;
+    int result=guard->sink(event,text,guard->arg);
+    if (result) {
+        guard->rejected=1;
+        return result;
+    }
+    return ide_cancelled(guard->cancel)?-1:0;
+}
 static ide_provider_result dispatch(const ide_provider *p, const ide_provider_request *r,
     ide_provider_sink sink, void *arg)
 {
@@ -45,7 +67,13 @@ static ide_provider_result dispatch(const ide_provider *p, const ide_provider_re
     }
     if (!run) return IDE_PROVIDER_UNSUPPORTED;
     if(ide_cancelled(r->cancel)) return IDE_PROVIDER_CANCELLED;
-    return run(p->context,r,sink,arg);
+    dispatch_guard guard={sink,arg,r->cancel,0};
+    ide_provider_result result=run(p->context,r,dispatch_event,&guard);
+    /* Match the built-in adapters' final cancellation check. A custom
+     * adapter cannot publish success after caller cancellation or refusal. */
+    if (ide_cancelled(r->cancel)) return IDE_PROVIDER_CANCELLED;
+    if (guard.rejected && result==IDE_PROVIDER_OK) return IDE_PROVIDER_SINK;
+    return result;
 }
 
 ide_provider_result ide_provider_execute(const ide_provider *p,const ide_provider_request *r,

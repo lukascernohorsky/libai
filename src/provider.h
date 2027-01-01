@@ -41,8 +41,13 @@ typedef struct {
 } ide_provider;
 /* Synchronous explicit dispatch; no default provider or fallback.
  * All request/event storage is borrowed for the duration of the call.
- * Adapter must stop on nonzero sink result and report failure.
- * No workspace or tool access is part of this interface. */
+ * Adapter must stop on nonzero sink result and report failure. Dispatch
+ * does not forward further events after sink refusal or cancellation.
+ * Cancellation observed before the adapter returns takes precedence over
+ * its result. A reported success after sink refusal becomes SINK; other
+ * explicit adapter failures are retained when not cancelled. Provisional
+ * events already accepted cannot be retracted; usage is valid only on
+ * successful return. No workspace or tool access is part of this interface. */
 ide_provider_result ide_provider_execute(const ide_provider *, const ide_provider_request *,
     ide_provider_sink, void *);
 #endif
