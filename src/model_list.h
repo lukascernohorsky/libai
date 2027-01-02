@@ -828,6 +828,50 @@ typedef struct {
     size_t selected_row;            /* global, SIZE_MAX if none */
 } libai_model_list_view;
 
+#define LIBAI_HAVE_MODEL_LIST_PAGE_PLAN 1
+/* A viewport uses zero-based page numbers and offsets in the filtered or
+ * ranked order. An empty result or count-only request has no page number.
+ * selected_in_page is relative to the page, or SIZE_MAX when not visible. */
+typedef struct {
+    size_t offset,number,pages,written,selected_in_page;
+} libai_model_list_page_plan;
+
+/* Turn a requested global row offset into a valid aligned page. Clamp to
+ * the last page when the catalog shrinks. Follow a valid selection only
+ * when explicitly requested; SIZE_MAX means no selection. A zero capacity
+ * is a count-only request, not a division by zero. No allocation, changes
+ * to selection or provider call. Invalid arguments leave output unchanged. */
+static inline int libai_model_list_plan_page(size_t total,size_t capacity,
+    size_t requested_offset,size_t selected_row,int follow_selected,
+    libai_model_list_page_plan *out)
+{
+    if (!out || (selected_row!=SIZE_MAX && selected_row>=total)) return -1;
+    libai_model_list_page_plan page={0,SIZE_MAX,0,0,SIZE_MAX};
+    if (total && capacity) {
+        size_t last_page=(total-1)/capacity;
+        page.pages=last_page+1;
+        page.number=requested_offset/capacity;
+        if (page.number>last_page) page.number=last_page;
+        if (follow_selected && selected_row!=SIZE_MAX)
+            page.number=selected_row/capacity;
+        page.offset=page.number*capacity;
+        page.written=total-page.offset;
+        if (page.written>capacity) page.written=capacity;
+        if (selected_row!=SIZE_MAX && selected_row>=page.offset &&
+            selected_row-page.offset<page.written)
+            page.selected_in_page=selected_row-page.offset;
+    }
+    *out=page;
+    return 0;
+}
+
+/* Opt-in viewport result. view.selected_row remains global; page contains
+ * the actual normalized offset and the page-relative selection. */
+typedef struct {
+    libai_model_list_view view;
+    libai_model_list_page_plan page;
+} libai_model_list_paged_view;
+
 /* Decode once and atomically publish a refreshed list, bounded filtered page,
  * and exact global selection. On equal ordered IDs retain current storage.
  * Invalid arguments leave current, spare, indices and view unchanged. On a
@@ -838,12 +882,13 @@ typedef struct {
  * A zero-capacity page (NULL indices) still returns the global selection.
  * After a changed refresh only the returned view points to the new current.
  */
-static inline ide_provider_result libai_model_list_refresh_view_impl(
+static inline ide_provider_result libai_model_list_refresh_view_page_impl(
     libai_model_list *current,libai_model_list *spare,
     libai_model_list_decoder decode,const char *response,size_t length,
     ide_provider_text query,unsigned flags,size_t offset,size_t *indices,
     size_t capacity,ide_provider_text previous,int select_first,
-    libai_model_list_view *view,int ranked)
+    libai_model_list_view *view,int ranked,
+    libai_model_list_page_plan *page,int follow_selected)
 {
     if (!view || (!indices && capacity) || (!query.data && query.len) ||
         (!previous.data && previous.len) ||
@@ -867,11 +912,29 @@ static inline ide_provider_result libai_model_list_refresh_view_impl(
             &prepared.selection,&prepared.selected_row):
         libai_model_list_query_select(&next,query,flags,previous,select_first,
             &prepared.selection,&prepared.selected_row);
-    if (selection_result || (ranked?
+    libai_model_list_page_plan planned;
+    if (selection_result) {
+        libai_model_list_reset(spare);
+        return IDE_PROVIDER_INVALID;
+    }
+    if (page) {
+        size_t total;
+        /* Both orderings have the same matching-row count. First compute
+         * the viewport from the restored global selection, then write only
+         * the final page. Current and its existing views still stay valid. */
+        if (libai_model_list_query_count(&next,query,flags,&total) ||
+            libai_model_list_plan_page(total,capacity,offset,
+                prepared.selected_row,follow_selected,&planned)) {
+            libai_model_list_reset(spare);
+            return IDE_PROVIDER_INVALID;
+        }
+        offset=planned.offset;
+    }
+    if (ranked?
         libai_model_list_query_ranked_page(&next,query,flags,offset,indices,capacity,
             &prepared.written,&prepared.total):
         libai_model_list_query_page(&next,query,flags,offset,indices,capacity,
-            &prepared.written,&prepared.total))) {
+            &prepared.written,&prepared.total)) {
         libai_model_list_reset(spare);
         return IDE_PROVIDER_INVALID;
     }
@@ -880,7 +943,22 @@ static inline ide_provider_result libai_model_list_refresh_view_impl(
     *current=next;
     *spare=scratch;
     *view=prepared;
+    if (page) *page=planned;
     return IDE_PROVIDER_OK;
+}
+
+/* Retain the previous non-normalizing refresh behavior for all existing
+ * callers, including count-only and out-of-range requests. */
+static inline ide_provider_result libai_model_list_refresh_view_impl(
+    libai_model_list *current,libai_model_list *spare,
+    libai_model_list_decoder decode,const char *response,size_t length,
+    ide_provider_text query,unsigned flags,size_t offset,size_t *indices,
+    size_t capacity,ide_provider_text previous,int select_first,
+    libai_model_list_view *view,int ranked)
+{
+    return libai_model_list_refresh_view_page_impl(current,spare,decode,
+        response,length,query,flags,offset,indices,capacity,previous,
+        select_first,view,ranked,NULL,0);
 }
 
 static inline ide_provider_result libai_model_list_refresh_view(
@@ -906,5 +984,39 @@ static inline ide_provider_result libai_model_list_refresh_ranked_view(
 {
     return libai_model_list_refresh_view_impl(current,spare,decode,response,length,
         query,flags,offset,indices,capacity,previous,select_first,view,1);
+}
+#define LIBAI_HAVE_MODEL_LIST_REFRESH_PAGED_VIEW 1
+/* Like refresh_view, but publish a valid aligned viewport in the same
+ * transaction. A requested offset past the last row clamps to its page.
+ * follow_selected is opt-in and has no effect on which ID gets selected.
+ * A count-only request still reports the global selection. On any failure
+ * the complete output and index buffer remain unchanged. Spare is reusable
+ * after decoder failure; all the existing independent-storage rules apply. */
+static inline ide_provider_result libai_model_list_refresh_paged_view(
+    libai_model_list *current,libai_model_list *spare,
+    libai_model_list_decoder decode,const char *response,size_t length,
+    ide_provider_text query,unsigned flags,size_t offset,size_t *indices,
+    size_t capacity,ide_provider_text previous,int select_first,
+    int follow_selected,libai_model_list_paged_view *out)
+{
+    if (!out) return IDE_PROVIDER_INVALID;
+    return libai_model_list_refresh_view_page_impl(current,spare,decode,
+        response,length,query,flags,offset,indices,capacity,previous,
+        select_first,&out->view,0,&out->page,follow_selected);
+}
+
+/* The corresponding relevance-ordered viewport preserves stable rank
+ * order, duplicates and exact ID selection. */
+static inline ide_provider_result libai_model_list_refresh_ranked_paged_view(
+    libai_model_list *current,libai_model_list *spare,
+    libai_model_list_decoder decode,const char *response,size_t length,
+    ide_provider_text query,unsigned flags,size_t offset,size_t *indices,
+    size_t capacity,ide_provider_text previous,int select_first,
+    int follow_selected,libai_model_list_paged_view *out)
+{
+    if (!out) return IDE_PROVIDER_INVALID;
+    return libai_model_list_refresh_view_page_impl(current,spare,decode,
+        response,length,query,flags,offset,indices,capacity,previous,
+        select_first,&out->view,1,&out->page,follow_selected);
 }
 #endif

@@ -24,6 +24,7 @@
     LIBAI_HAVE_MODEL_LIST_FILTER_INDICES != 1 || LIBAI_HAVE_MODEL_LIST_FILTER_PAGE != 1 || LIBAI_HAVE_MODEL_LIST_QUERY != 1 || LIBAI_HAVE_MODEL_LIST_QUERY_MAP != 1 || LIBAI_HAVE_MODEL_LIST_QUERY_NAVIGATION != 1 || LIBAI_HAVE_MODEL_LIST_QUERY_SELECTION != 1 || LIBAI_HAVE_MODEL_LIST_REFRESH_VIEW != 1 || LIBAI_HAVE_MODEL_LIST_SORTED_INDICES != 1 || \
     LIBAI_HAVE_MODEL_LIST_RANKED_INDICES != 1 || LIBAI_HAVE_MODEL_LIST_RANKED_PAGE != 1 || LIBAI_HAVE_MODEL_LIST_RANKED_NAVIGATION != 1 || LIBAI_HAVE_MODEL_LIST_RANKED_SELECTION != 1 || LIBAI_HAVE_MODEL_LIST_REFRESH_RANKED_VIEW != 1 || LIBAI_HAVE_MODEL_LIST_MAPPED_ROW != 1 || LIBAI_HAVE_MODEL_LIST_SELECTION != 1 || \
     LIBAI_HAVE_MODEL_LIST_MAPPED_SELECTION != 1 || LIBAI_HAVE_MODEL_LIST_UNIQUE_MAP != 1 || \
+    LIBAI_HAVE_MODEL_LIST_PAGE_PLAN != 1 || LIBAI_HAVE_MODEL_LIST_REFRESH_PAGED_VIEW != 1 || \
     LIBAI_HAVE_MODEL_LIST_REFRESH != 1 || \
     LIBAI_HAVE_MODEL_LIST_STABLE_REFRESH != 1 || LIBAI_HAVE_TEXT_CAPTURE != 1 || LIBAI_HAVE_TEXT_CAPTURE_TEE != 1 || LIBAI_HAVE_TEXT_METRICS != 1 || LIBAI_HAVE_TEXT_OUTPUT != 1
 #error Missing public API feature declarations
@@ -301,6 +302,18 @@ int main(void)
             &view)!=IDE_PROVIDER_OK || view.changed || view.total!=1 ||
             view.written!=1 || mapping[0]!=0 || view.selected_row!=0 ||
             view.selection.id.data!=before) return 119;
+        libai_model_list_paged_view paged;
+        if (libai_model_list_refresh_paged_view(&model_list,&spare,libai_llama_models_decode,
+            models,sizeof models-1,(ide_provider_text){"LOC",3},LIBAI_MODEL_QUERY_ASCII_ICASE,
+            SIZE_MAX,mapping,1,model_id,0,0,&paged)!=IDE_PROVIDER_OK ||
+            paged.view.changed || paged.view.total!=1 || paged.view.written!=1 ||
+            paged.view.selection.id.data!=before || paged.page.offset!=0 ||
+            paged.page.pages!=1 || paged.page.selected_in_page!=0 || mapping[0]!=0) return 128;
+        if (libai_model_list_refresh_ranked_paged_view(&model_list,&spare,libai_llama_models_decode,
+            models,sizeof models-1,(ide_provider_text){"LOC",3},LIBAI_MODEL_QUERY_ASCII_ICASE,
+            SIZE_MAX,mapping,1,model_id,0,1,&paged)!=IDE_PROVIDER_OK ||
+            paged.view.changed || paged.view.selected_row!=0 || paged.page.number!=0 ||
+            paged.page.written!=1 || paged.page.selected_in_page!=0) return 129;
     }
     libai_usage_summary summary={0};
     libai_token_usage cumulative;

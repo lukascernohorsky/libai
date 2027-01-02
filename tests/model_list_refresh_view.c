@@ -225,11 +225,164 @@ static int verify_cross_decoder_refresh(void)
     return 0;
 }
 
+/* Independent small reference enumerates page boundaries rather than using
+ * the production quotient formula. The extra count-only and SIZE_MAX
+ * cases exercise all useful arithmetic edges without allocating a list. */
+static int verify_page_plan(void)
+{
+    size_t controls=0;
+    for (size_t total=0;total<=9;++total) {
+        for (size_t capacity=0;capacity<=11;++capacity) {
+            for (size_t requested=0;requested<=13;++requested) {
+                for (size_t selected=0;selected<=total;++selected) {
+                    size_t row=selected==total?SIZE_MAX:selected;
+                    for (int follow=0;follow<=1;++follow) {
+                        size_t off=0,number=SIZE_MAX,pages=0,written=0,relative=SIZE_MAX;
+                        if (total && capacity) {
+                            size_t wanted=follow && row!=SIZE_MAX?row:requested;
+                            for (size_t start=0;start<total;start+=capacity) {
+                                if (start<=wanted || !pages) { off=start; number=pages; }
+                                ++pages;
+                            }
+                            for (size_t i=off;i<total && written<capacity;++i,++written)
+                                if (i==row) relative=written;
+                        }
+                        libai_model_list_page_plan page;
+                        CHECK(!libai_model_list_plan_page(total,capacity,requested,row,follow,&page));
+                        CHECK(page.offset==off && page.number==number && page.pages==pages &&
+                            page.written==written && page.selected_in_page==relative);
+                        ++controls;
+                    }
+                }
+            }
+        }
+    }
+    CHECK(controls==18480);
+    libai_model_list_page_plan page;
+    CHECK(!libai_model_list_plan_page(SIZE_MAX,1,SIZE_MAX,SIZE_MAX-1,1,&page));
+    CHECK(page.offset==SIZE_MAX-1 && page.number==SIZE_MAX-1 && page.pages==SIZE_MAX &&
+        page.written==1 && page.selected_in_page==0);
+    CHECK(!libai_model_list_plan_page(SIZE_MAX,SIZE_MAX,SIZE_MAX,SIZE_MAX-1,0,&page));
+    CHECK(!page.offset && !page.number && page.pages==1 && page.written==SIZE_MAX &&
+        page.selected_in_page==SIZE_MAX-1);
+    CHECK(!libai_model_list_plan_page(SIZE_MAX,0,SIZE_MAX,SIZE_MAX-1,1,&page));
+    CHECK(!page.offset && page.number==SIZE_MAX && !page.pages && !page.written &&
+        page.selected_in_page==SIZE_MAX);
+    unsigned char before[sizeof page]; memcpy(before,&page,sizeof page);
+    CHECK(libai_model_list_plan_page(3,2,0,3,0,&page)==-1 &&
+        !memcmp(before,&page,sizeof page));
+    CHECK(libai_model_list_plan_page(0,2,0,0,0,&page)==-1 &&
+        !memcmp(before,&page,sizeof page));
+    CHECK(libai_model_list_plan_page(3,2,0,1,0,NULL)==-1);
+    return 0;
+}
+
+typedef ide_provider_result (*paged_refresh_fn)(
+    libai_model_list *,libai_model_list *,libai_model_list_decoder,
+    const char *,size_t,ide_provider_text,unsigned,size_t,size_t *,size_t,
+    ide_provider_text,int,int,libai_model_list_paged_view *);
+static int verify_paged_refresh(paged_refresh_fn refresh,int ranked)
+{
+    calls=0;
+    char a[128],b[128],tiny[2];
+    libai_model_list_entry ea[6],eb[6],et[1];
+    libai_model_list cur=libai_model_list_begin(a,sizeof a,ea,6);
+    libai_model_list spare=libai_model_list_begin(b,sizeof b,eb,6);
+    libai_model_list small=libai_model_list_begin(tiny,sizeof tiny,et,1);
+    const char original[]="{\"data\":[{\"id\":\"vendor/alpha\"},"
+        "{\"id\":\"alpha:one\"},{\"id\":\"ALPHA\"},{\"id\":\"alpha\"},{\"id\":\"alpha\"}]}";
+    const char other[]="{\"models\":[{\"name\":\"vendor/alpha\"},"
+        "{\"name\":\"alpha:one\"},{\"name\":\"ALPHA\"},{\"name\":\"alpha\"},{\"name\":\"alpha\"}]}";
+    const char shrink[]="{\"data\":[{\"id\":\"alpha:one\"},{\"id\":\"alpha\"},{\"id\":\"vendor/alpha\"}]}";
+    ide_provider_text q={"alpha",5},prior={"vendor/alpha",12};
+    unsigned flags=LIBAI_MODEL_QUERY_ASCII_ICASE;
+    libai_model_list_paged_view out;
+    size_t indices[3]={90,91,92};
+    CHECK(refresh(&cur,&spare,counted,original,sizeof original-1,q,flags,1,
+        indices,2,prior,0,0,&out)==IDE_PROVIDER_OK);
+    CHECK(calls==1 && out.view.changed && out.view.total==5 && out.view.written==2 &&
+        out.view.selection.index==0 && out.view.selection.kind==LIBAI_MODEL_SELECTION_EXACT &&
+        out.view.selected_row==(ranked?4u:0u) && out.page.offset==0 &&
+        out.page.number==0 && out.page.pages==3 && out.page.written==2 &&
+        out.page.selected_in_page==(ranked?SIZE_MAX:0) &&
+        indices[0]==(ranked?2u:0u) && indices[1]==(ranked?3u:1u) && indices[2]==92);
+    const char *old=out.view.selection.id.data;
+    prior=out.view.selection.id;
+    /* Stable refresh can change viewport without invalidating the model or
+     * confusing the exact duplicate with a case-folded query match. */
+    CHECK(refresh(&cur,&spare,ide_ollama_tags_decode,other,sizeof other-1,q,flags,1,
+        indices,2,prior,0,1,&out)==IDE_PROVIDER_OK);
+    CHECK(!out.view.changed && out.view.selection.id.data==old &&
+        out.page.offset==(ranked?4u:0u) && out.page.number==(ranked?2u:0u) &&
+        out.page.written==(ranked?1u:2u) && out.page.selected_in_page==0 &&
+        indices[0]==0 && indices[2]==92);
+    CHECK(refresh(&cur,&spare,counted,original,sizeof original-1,q,flags,SIZE_MAX,
+        indices,2,prior,0,0,&out)==IDE_PROVIDER_OK);
+    CHECK(calls==2 && !out.view.changed && out.page.offset==4 && out.page.number==2 &&
+        out.page.pages==3 && out.page.written==1 && out.view.written==1 &&
+        out.page.selected_in_page==(ranked?0:SIZE_MAX) && indices[0]==(ranked?0u:4u));
+    /* Preserve the full published state on a decoder error after writing. */
+    unsigned char before[sizeof out]; memcpy(before,&out,sizeof out);
+    size_t saved[3]; memcpy(saved,indices,sizeof indices);
+#define PAGE_UNCHANGED() CHECK(!memcmp(before,&out,sizeof out) && \
+    !memcmp(saved,indices,sizeof indices) && cur.text==b && cur.count==5 && \
+    !strcmp(old,"vendor/alpha"))
+    CHECK(refresh(&cur,&spare,partial,"",0,q,flags,0,indices,2,prior,0,1,&out)==IDE_PROVIDER_PROTOCOL);
+    CHECK(calls==3 && !spare.count && !spare.text_used); PAGE_UNCHANGED();
+    CHECK(refresh(&cur,&spare,damaged,"",0,q,flags,0,indices,2,prior,0,1,&out)==IDE_PROVIDER_INVALID);
+    CHECK(calls==4 && !spare.count); PAGE_UNCHANGED();
+    CHECK(refresh(&cur,&small,counted,original,sizeof original-1,q,flags,0,indices,2,prior,0,1,&out)==IDE_PROVIDER_SINK);
+    CHECK(calls==5 && !small.count); PAGE_UNCHANGED();
+    CHECK(!libai_model_list_sink(IDE_PROVIDER_MODEL,(ide_provider_text){"spare",5},&spare));
+    CHECK(refresh(&cur,&spare,counted,shrink,sizeof shrink-1,q,8u,0,indices,2,prior,0,1,&out)==IDE_PROVIDER_INVALID);
+    CHECK(refresh(&cur,&spare,counted,shrink,sizeof shrink-1,q,flags,0,NULL,1,prior,0,1,&out)==IDE_PROVIDER_INVALID);
+    CHECK(refresh(&cur,&spare,counted,shrink,sizeof shrink-1,q,flags,0,indices,2,prior,0,1,NULL)==IDE_PROVIDER_INVALID);
+    CHECK(calls==5 && spare.count==1 && !strcmp(spare.text,"spare")); PAGE_UNCHANGED();
+#undef PAGE_UNCHANGED
+    /* Catalog shrink and exact prior still locate the new last page. */
+    CHECK(refresh(&cur,&spare,counted,shrink,sizeof shrink-1,q,flags,SIZE_MAX,
+        indices,2,prior,0,0,&out)==IDE_PROVIDER_OK);
+    CHECK(calls==6 && out.view.changed && cur.text==a && spare.text==b && !spare.count &&
+        out.view.total==3 && out.view.selected_row==2 && out.page.offset==2 &&
+        out.page.number==1 && out.page.pages==2 && out.page.written==1 &&
+        out.page.selected_in_page==0 && indices[0]==2 && out.view.selection.id.data!=old);
+    prior=out.view.selection.id;
+    /* Changing filter hides the prior; follow never forces fallback. */
+    CHECK(refresh(&cur,&spare,counted,shrink,sizeof shrink-1,(ide_provider_text){"alpha:",6},flags,9,
+        indices,2,prior,0,1,&out)==IDE_PROVIDER_OK);
+    CHECK(calls==7 && !out.view.changed && out.view.total==1 && out.page.offset==0 &&
+        out.page.number==0 && out.page.pages==1 && out.page.written==1 && indices[0]==0 &&
+        out.view.selection.kind==LIBAI_MODEL_SELECTION_NONE && out.view.selected_row==SIZE_MAX &&
+        out.page.selected_in_page==SIZE_MAX);
+    CHECK(refresh(&cur,&spare,counted,shrink,sizeof shrink-1,q,flags,SIZE_MAX,NULL,0,
+        prior,0,1,&out)==IDE_PROVIDER_OK);
+    CHECK(calls==8 && out.view.total==3 && !out.view.written && out.view.selected_row==2 &&
+        !out.page.offset && out.page.number==SIZE_MAX && !out.page.pages &&
+        !out.page.written && out.page.selected_in_page==SIZE_MAX);
+    CHECK(refresh(&cur,&spare,counted,shrink,sizeof shrink-1,q,flags,SIZE_MAX,indices,2,
+        (ide_provider_text){"missing",7},1,1,&out)==IDE_PROVIDER_OK);
+    CHECK(calls==9 && out.view.selection.kind==LIBAI_MODEL_SELECTION_FIRST &&
+        out.view.selected_row==0 && out.page.selected_in_page==0 && !out.page.offset &&
+        indices[0]==(ranked?1u:0u));
+    memcpy(saved,indices,sizeof indices);
+    const char empty[]="{\"data\":[]}";
+    CHECK(refresh(&cur,&spare,counted,empty,sizeof empty-1,q,flags,SIZE_MAX,indices,2,
+        prior,1,1,&out)==IDE_PROVIDER_OK);
+    CHECK(calls==10 && out.view.changed && !cur.count && !out.view.total && !out.view.written &&
+        !out.page.offset && out.page.number==SIZE_MAX && !out.page.pages && !out.page.written &&
+        out.page.selected_in_page==SIZE_MAX && out.view.selection.kind==LIBAI_MODEL_SELECTION_NONE &&
+        !memcmp(saved,indices,sizeof indices));
+    return 0;
+}
+
 int main(void)
 {
     CHECK(!verify_contract(libai_model_list_refresh_view));
     CHECK(!verify_contract(libai_model_list_refresh_ranked_view));
     CHECK(!verify_ranked_refresh());
     CHECK(!verify_cross_decoder_refresh());
+    CHECK(!verify_page_plan());
+    CHECK(!verify_paged_refresh(libai_model_list_refresh_paged_view,0));
+    CHECK(!verify_paged_refresh(libai_model_list_refresh_ranked_paged_view,1));
     return 0;
 }

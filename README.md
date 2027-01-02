@@ -1056,6 +1056,53 @@ the caller must retain independent prior ID bytes if it needs the ID beyond
 a changed refresh. No provider request, allocation or whole row map is
 performed by this helper.
 
+For a fixed-size picker that should remain on a valid page when the
+catalog shrinks, the opt-in `LIBAI_HAVE_MODEL_LIST_PAGE_PLAN` helper
+`libai_model_list_plan_page(total, capacity, requested_offset, selected_row,
+follow_selected, &page)` computes aligned page geometry from already known
+counts and global selection. `page.offset` is the actual first global row,
+`page.number` is zero-based, `page.pages` is the number of pages, and
+`page.written` is the number of display rows. `page.selected_in_page` is the
+page-relative row or `SIZE_MAX` when the selected model is not on the page.
+An offset beyond the final row clamps to the last page. If `follow_selected`
+is explicitly enabled and a selection exists, its page is chosen instead;
+this never changes the selected model or enables model fallback. A zero
+capacity or empty result has offset and counts zero, with page number and
+relative selection equal to `SIZE_MAX`. Invalid geometry, such as a selected
+row beyond the catalog (other than the `SIZE_MAX` absent marker), leaves
+the output unchanged.
+
+`LIBAI_HAVE_MODEL_LIST_REFRESH_PAGED_VIEW` adds
+`libai_model_list_refresh_paged_view()` and
+`libai_model_list_refresh_ranked_paged_view()`. These are optional variants
+of the existing offline refresh functions: decode once, restore the exact
+prior ID according to the existing selection rules, then write only the
+normalized viewport to the caller's page-sized index buffer. Pass the
+previous display offset, an explicit `follow_selected` policy and a
+`libai_model_list_paged_view` output. That result contains `view` (the
+unchanged global-selection/list-change semantics) and `page` (the actual
+viewport geometry). Both are published together with the indices on
+success and remain unchanged on failure. Duplicate IDs and provider/rank
+ordering are preserved, and all prior independent-storage and lifetime
+rules still apply. The original refresh APIs continue to return an empty
+page for out-of-range offsets. No complete index map, allocation, GUI
+runtime or provider request is needed. The installed SDK consumer checks
+the two new APIs using only installed headers and archive.
+
+**Česky:** `libai_model_list_plan_page()` vypočítá z již známého počtu
+viditelných modelů a globálního vybraného řádku platnou stránku. Při
+zmenšení seznamu posune neplatný offset na poslední stránku. Výslovný
+příznak `follow_selected` zobrazí stránku s již vybraným modelem, ale
+model nevybírá ani nepovoluje náhradní výběr. Výsledek obsahuje skutečný
+offset, číslo stránky od nuly, počet stránek, počet řádků a relativní
+pozici výběru (nebo `SIZE_MAX`). Nové offline obnovovací funkce
+`libai_model_list_refresh_paged_view()` a
+`libai_model_list_refresh_ranked_paged_view()` sestaví stránku a výběr
+současně z jediného dekódování. Při chybě zůstanou předchozí seznam,
+mapa a výsledek beze změny. Starší funkce nadále vracejí prázdnou stránku
+pro offset mimo rozsah; žádná změna jejich smlouvy. Bez další alokace,
+požadavku na poskytovatele nebo závislosti na GUI.
+
 The ranked variant accepts both offline decoders as well. If the decoded
 ordered IDs are identical, using an Ollama rather than a llama.cpp response
 does not by itself invalidate the current list storage. This compares only
