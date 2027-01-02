@@ -159,10 +159,77 @@ static int verify_ranked_refresh(void)
         view.selection.index==1);
     return 0;
 }
+/* Both built-in decoders feed the same offline ranked view. A provider
+ * schema change alone must not replace the displayed model storage. */
+static int verify_cross_decoder_refresh(void)
+{
+    char a[256],b[256];
+    libai_model_list_entry ea[6],eb[6];
+    libai_model_list cur=libai_model_list_begin(a,sizeof a,ea,6);
+    libai_model_list spare=libai_model_list_begin(b,sizeof b,eb,6);
+    const char llama[]="{\"data\":[{\"id\":\"vendor/alpha\"},"
+        "{\"id\":\"Alpha\"},{\"id\":\"alpha:one\"},{\"id\":\"Alpha\"},"
+        "{\"id\":\"\\u010c/alpha\"}]}";
+    const char ollama[]="{\"models\":[{\"name\":\"vendor/alpha\"},"
+        "{\"model\":\"Alpha\"},{\"model\":\"other\",\"name\":\"alpha:one\"},"
+        "{\"name\":\"Alpha\"},{\"name\":\"\\u010c/alpha\"}]}";
+    const char reordered[]="{\"models\":[{\"name\":\"alpha:one\"},"
+        "{\"name\":\"\\u010c/alpha\"},{\"model\":\"Alpha\"},"
+        "{\"name\":\"vendor/alpha\"},{\"name\":\"Alpha\"}]}";
+    unsigned flags=LIBAI_MODEL_QUERY_ASCII_ICASE;
+    ide_provider_text q={"alpha",5}, prior={"Alpha",5};
+    libai_model_list_view view={0};
+    size_t page[3]={90,91,92};
+    CHECK(libai_model_list_refresh_ranked_view(&cur,&spare,
+        libai_llama_models_decode,llama,sizeof llama-1,q,flags,0,page,2,prior,0,
+        &view)==IDE_PROVIDER_OK);
+    CHECK(view.changed && view.total==5 && view.written==2 &&
+        page[0]==1 && page[1]==3 && page[2]==92 &&
+        view.selection.kind==LIBAI_MODEL_SELECTION_EXACT &&
+        view.selection.index==1 && view.selected_row==0);
+    const char *old_storage=cur.text;
+    ide_provider_text selected=view.selection.id,unicode;
+    CHECK(!libai_model_list_get(&cur,4,&unicode) && unicode.len==8 &&
+        !memcmp(unicode.data,"\xc4\x8c/alpha",8));
+    /* Metadata and JSON encoding may differ without changing the exact
+     * ordered ID list or the current views. */
+    CHECK(libai_model_list_refresh_ranked_view(&cur,&spare,
+        ide_ollama_tags_decode,ollama,sizeof ollama-1,q,flags,3,page,2,selected,0,
+        &view)==IDE_PROVIDER_OK);
+    CHECK(!view.changed && cur.text==old_storage && !spare.count &&
+        view.total==5 && view.written==2 && page[0]==0 && page[1]==4 &&
+        page[2]==92 && view.selection.id.data==selected.data &&
+        view.selected_row==0);
+    /* A new query can change the visible page without changing storage.
+     * Both query and prior ID may refer to already displayed bytes. */
+    CHECK(libai_model_list_refresh_ranked_view(&cur,&spare,
+        ide_ollama_tags_decode,ollama,sizeof ollama-1,unicode,flags,0,page,2,
+        selected,1,&view)==IDE_PROVIDER_OK);
+    CHECK(!view.changed && view.total==1 && view.written==1 &&
+        page[0]==4 && page[1]==4 && page[2]==92 &&
+        view.selection.kind==LIBAI_MODEL_SELECTION_FIRST &&
+        view.selection.id.data==unicode.data && view.selected_row==0);
+    unicode=view.selection.id;
+    /* Reordering the ordinary IDs swaps storage. Selection still points
+     * into the new list, never the now-spare buffer. */
+    CHECK(libai_model_list_refresh_ranked_view(&cur,&spare,
+        ide_ollama_tags_decode,reordered,sizeof reordered-1,q,flags,3,page,2,
+        unicode,0,&view)==IDE_PROVIDER_OK);
+    CHECK(view.changed && cur.text!=old_storage && spare.text==old_storage &&
+        !spare.count && view.total==5 && view.written==2 &&
+        page[0]==1 && page[1]==3 && page[2]==92 &&
+        view.selection.kind==LIBAI_MODEL_SELECTION_EXACT &&
+        view.selection.index==1 && view.selected_row==3 &&
+        view.selection.id.data==cur.text+cur.entries[1].offset &&
+        !memcmp(view.selection.id.data,"\xc4\x8c/alpha",8));
+    return 0;
+}
+
 int main(void)
 {
     CHECK(!verify_contract(libai_model_list_refresh_view));
     CHECK(!verify_contract(libai_model_list_refresh_ranked_view));
     CHECK(!verify_ranked_refresh());
+    CHECK(!verify_cross_decoder_refresh());
     return 0;
 }

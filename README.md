@@ -665,6 +665,27 @@ Chybějící údaje mají hodnotu nula (neznámé), při chybě zůstávají
 původní hodnoty beze změny. Bez automatického dotazování, načítání
 modelu nebo spuštění inference.
 
+For catalog-driven clients, preserve an independent copy of the exact selected
+ID (for example with `libai_model_list_copy_id()`) before an ordered refresh.
+A changed list order alone is not a different model or a new conversation;
+an explicitly retained exact ID may continue its existing context session.
+If the previous ID is absent, a ranked first-result fallback is a new
+selection, not a match. Start a fresh context session for that different
+model or conversation, keeping the model maximum, serving limit, requested
+window and loaded runtime observation distinct. Re-evaluate the exact selected
+model against a subsequent `/api/ps` snapshot; only successful observations
+can update that session. An empty successful catalog has no selected model.
+Provider identity and the association of each independently fetched
+`/api/show` response with its selected model remain caller responsibilities.
+
+**Česky:** Přeskupení seznamu samo nemění model ani konverzaci.
+Zachová-li se přesné ID, lze ponechat odpovídající relaci kontextu.
+Náhradní výběr jiného modelu je nová relace bez zděděného měření;
+maximum modelu, limit serveru, požadovaná a skutečně načtená kapacita
+zůstávají odlišnými údaji. Prázdný úspěšný seznam nemá výběr.
+Identitu poskytovatele a přiřazení snímku `/api/show` k modelu
+spravuje aplikace.
+
 Before appending a new turn, `libai_context_plan_append()` can assess its
 prospective input token count against the reported active window and the
 measured current input. It reports whether the turn fits, how many tokens
@@ -1034,6 +1055,18 @@ must not refer to spare storage. All output storage must be disjoint;
 the caller must retain independent prior ID bytes if it needs the ID beyond
 a changed refresh. No provider request, allocation or whole row map is
 performed by this helper.
+
+The ranked variant accepts both offline decoders as well. If the decoded
+ordered IDs are identical, using an Ollama rather than a llama.cpp response
+does not by itself invalidate the current list storage. This compares only
+the IDs, not provider identity, model capabilities, or response metadata:
+applications must independently track the configured provider and decide
+whether to retain a selection when changing providers.
+
+**Česky:** Seřazené obnovení podporuje oba offline dekodéry. Stejná
+posloupnost ID zachová současný seznam i při změně formátu odpovědi.
+Knihovna tím však nepotvrzuje shodnou identitu poskytovatele ani schopnosti
+modelu; rozhodnutí o zachování výběru při změně poskytovatele je na aplikaci.
 
 ### UTF-8 streaming compatibility
 

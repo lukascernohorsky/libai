@@ -54,6 +54,10 @@ test native-model-list-refresh-view {Publish a completed filtered page and selec
     exec [native_test_binary model_list_refresh_view]
     set ok 1
 } -result 1
+test native-model-selection-context {Offline catalog selection and independent model/runtime metadata lifecycle} -body {
+    exec [native_test_binary model_selection_context]
+    set ok 1
+} -result 1
 test native-token-usage-summary {Aggregate successful completion counts without treating missing measurements as zeros} -body {
     exec [native_test_binary token_usage_summary]
     set ok 1
