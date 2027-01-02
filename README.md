@@ -1888,6 +1888,65 @@ měří jedním průchodem, společná funkce se používá při měření promp
 ověření snapshotu. Vstup a výstup musejí být nezávislé; neplatná data
 zanechají nulové metriky. Běžné nativní testy a instalované SDK prošly.
 
+### Page a retained UTF-8 response / Stránkování uchované odpovědi
+
+`LIBAI_HAVE_UTF8_PAGES` provides a borrowed, incremental byte-budgeted
+view of a completed response. Initialize `libai_utf8_page_iterator` with
+`libai_utf8_page_begin()` on any complete immutable UTF-8 byte view, for
+example `saved.output.text` from a successful capture snapshot. The
+initialization validates and measures the entire source once. Its
+`total` field holds the exact full-text metrics. Use
+`libai_utf8_page_next()` to advance through maximal nonempty pages whose
+byte lengths do not exceed the supplied budget; no page splits a Unicode
+scalar, or loses any byte, including NUL, BOM and CR/LF.
+
+```c
+libai_utf8_page_iterator pages;
+libai_utf8_page page;
+if (saved.output.has_text && !libai_utf8_page_begin(saved.output.text, &pages)) {
+    while (libai_utf8_page_next(&pages, 4096, &page, NULL) == LIBAI_UTF8_PAGE_OK) {
+        /* Display page.text.data with page.text.len, not as a C string.
+         * page.byte_offset and page.scalar_offset locate it in the source. */
+    }
+}
+```
+
+Each page has exact local byte, scalar, LF and logical-line metrics, plus
+its starting byte/scalar offsets and a flag for the final nonempty page.
+Local page line counts must not be added as if each page were a separate
+response: a logical line can continue across pages. The original source
+metrics are in `pages.total`. The API does not infer grapheme boundaries,
+visual rows or display widths, and does not normalize or interpret text.
+No capture, new allocation, provider request or whole-response rescan is
+needed for each additional page. The caller owns the source bytes and
+must keep them readable and immutable for the iterator and its borrowed
+page views; they expire with the original capture unless an independent
+snapshot supplies their storage. An iterator's value can be copied to
+retain a navigation position while its source is still unchanged.
+
+For arbitrary small budgets, `LIBAI_UTF8_PAGE_SHORT` reports exactly the
+byte width of the next scalar through the optional `required` output,
+without advancing. Retry with at least that many bytes (a budget of four
+or more always fits a scalar). Empty text and exhausted cursors return
+`LIBAI_UTF8_PAGE_END`. SHORT, END and INVALID all leave the iterator and
+page unchanged. Initialize again for a new source; invalid initialization
+leaves the previous iterator unchanged. Output storage, including optional
+`required`, must not overlap the iterator, page or source.
+
+**Česky:** `libai_utf8_page_begin()` ověří úplný neměnný UTF-8 text a
+změří jej jednou. Funkce `libai_utf8_page_next()` vrací postupné
+neprázdné stránky do zadaného počtu bajtů; nikdy nerozdělí skalár ani
+nevynechá bajt (včetně NUL, BOM a CR/LF). Obsah zůstává u volajícího;
+stránky jsou pohledy s explicitní délkou, nikoli samostatné řetězce
+ukončené NUL. Výsledek poskytuje počáteční bajtovou i skalárovou pozici,
+místní metriky a příznak poslední stránky. Součtem místních řádků
+nevzniká celkový počet řádků, protože řádek může pokračovat na další
+stránce. Při malém limitu vrátí SHORT přesný počet bajtů potřebných pro
+další skalár a nic neposune; END znamená prázdný text nebo konec.
+Nevytváří kopii, nevolá poskytovatele ani nepotřebuje GUI. Text musí po
+dobu pohledů zůstat neměnný; snapshot umožní používat stránky i po resetu
+původního kolektoru.
+
 One explicitly named qualification ref,
 `tests/libai-defensive-qualification-20261231`, can run the new
 instrumented lane before it is on the default branch. Ordinary draft

@@ -360,6 +360,100 @@ static inline int libai_utf8_measure(ide_provider_text text,libai_utf8_metrics *
     return libai_utf8_meter_finish(&meter,IDE_PROVIDER_OK,out);
 }
 
+#define LIBAI_HAVE_UTF8_PAGES 1
+/* Incremental byte-budgeted presentation of a complete immutable UTF-8
+ * response. The iterator borrows the caller's bytes and never owns or
+ * copies them. Reinitialize if the response changes; the caller must keep
+ * the backing bytes readable and unchanged through the iterator and all
+ * returned views. Use begin before next and do not edit the cursor. */
+typedef struct {
+    ide_provider_text source;
+    libai_utf8_metrics total;
+    size_t byte_offset,scalar_offset;
+    unsigned initialized;
+} libai_utf8_page_iterator;
+
+typedef struct {
+    ide_provider_text text; /* borrowed length-delimited view, not a C string */
+    libai_utf8_metrics metrics; /* measures this page, not the whole response */
+    size_t byte_offset,scalar_offset;
+    int last;
+} libai_utf8_page;
+
+typedef enum {
+    LIBAI_UTF8_PAGE_OK, LIBAI_UTF8_PAGE_END,
+    LIBAI_UTF8_PAGE_SHORT, LIBAI_UTF8_PAGE_INVALID
+} libai_utf8_page_status;
+
+/* Validate and measure the complete input once. NULL,0 is empty; invalid
+ * input leaves the previous iterator unchanged. Output storage must be
+ * independent of the source. No provider request, allocation or I/O. */
+static inline int libai_utf8_page_begin(ide_provider_text source,
+    libai_utf8_page_iterator *iterator)
+{
+    if (!iterator) return -1;
+    libai_utf8_page_iterator next={.source=source,.initialized=1};
+    if (libai_utf8_measure(source,&next.total)) return -1;
+    *iterator=next;
+    return 0;
+}
+
+/* Return the maximal nonempty page of whole UTF-8 scalar values that fits
+ * byte_budget, advancing the cursor exactly once. Pages can be joined
+ * byte-for-byte, including NUL, BOM and CR/LF. No normalization, grapheme
+ * recognition, or display-width claim is made; page line counts are local
+ * to each page and need not sum to the source line count. If the next
+ * scalar cannot fit (even a zero budget), SHORT reports its exact byte
+ * width through optional required and leaves both cursor and page intact.
+ * END is returned at exhaustion, including empty input. END or INVALID
+ * also leaves cursor and page intact. required, if supplied, is zero except
+ * for SHORT. The iterator, output, optional required and source storage
+ * must be independent. No rescan of the entire response per page. */
+static inline libai_utf8_page_status libai_utf8_page_next(
+    libai_utf8_page_iterator *iterator,size_t byte_budget,
+    libai_utf8_page *page,size_t *required)
+{
+    if (required) *required=0;
+    if (!iterator || !page || iterator->initialized!=1u ||
+        !libai_utf8_metrics_valid(&iterator->total) ||
+        iterator->source.len!=iterator->total.text.bytes ||
+        (!iterator->source.data && iterator->source.len) ||
+        iterator->byte_offset>iterator->source.len ||
+        iterator->scalar_offset>iterator->total.scalars)
+        return LIBAI_UTF8_PAGE_INVALID;
+    const size_t start=iterator->byte_offset,len=iterator->source.len;
+    if (start==len) return iterator->scalar_offset==iterator->total.scalars?
+        LIBAI_UTF8_PAGE_END:LIBAI_UTF8_PAGE_INVALID;
+    size_t at=start,scalars=0,breaks=0;
+    while (at<len) {
+        unsigned ch=(unsigned char)iterator->source.data[at];
+        size_t width=ch<=0x7fu?1u:ch>=0xc2u && ch<=0xdfu?2u:
+            ch>=0xe0u && ch<=0xefu?3u:ch>=0xf0u && ch<=0xf4u?4u:0u;
+        /* The complete source was already validated by begin. Only visit
+         * scalar starts; the backing bytes must stay immutable. */
+        if (!width || width>len-at) return LIBAI_UTF8_PAGE_INVALID;
+        if (width>byte_budget-(at-start)) {
+            if (at!=start) break;
+            if (required) *required=width;
+            return LIBAI_UTF8_PAGE_SHORT;
+        }
+        ++scalars;
+        if (ch==10u) ++breaks;
+        at+=width;
+    }
+    if (scalars>iterator->total.scalars-iterator->scalar_offset ||
+        (at==len && scalars!=iterator->total.scalars-iterator->scalar_offset))
+        return LIBAI_UTF8_PAGE_INVALID;
+    const unsigned lf=iterator->source.data[at-1]=='\n';
+    libai_utf8_page next={.text={iterator->source.data+start,at-start},
+        .metrics={{at-start,breaks,breaks+!lf,lf},scalars},
+        .byte_offset=start,.scalar_offset=iterator->scalar_offset,.last=at==len};
+    iterator->byte_offset=at;
+    iterator->scalar_offset+=scalars;
+    *page=next;
+    return LIBAI_UTF8_PAGE_OK;
+}
+
 #define LIBAI_HAVE_UTF8_SUMMARY 1
 /* Exact metrics for independent completed Unicode responses. This counts
  * scalar values, not normalized characters, glyphs or display width. */

@@ -26,7 +26,7 @@
     LIBAI_HAVE_MODEL_LIST_MAPPED_SELECTION != 1 || LIBAI_HAVE_MODEL_LIST_UNIQUE_MAP != 1 || \
     LIBAI_HAVE_MODEL_LIST_PAGE_PLAN != 1 || LIBAI_HAVE_MODEL_LIST_REFRESH_PAGED_VIEW != 1 || \
     LIBAI_HAVE_MODEL_LIST_REFRESH != 1 || \
-    LIBAI_HAVE_MODEL_LIST_STABLE_REFRESH != 1 || LIBAI_HAVE_TEXT_CAPTURE != 1 || LIBAI_HAVE_TEXT_CAPTURE_TEE != 1 || LIBAI_HAVE_TEXT_METRICS != 1 || LIBAI_HAVE_TEXT_OUTPUT != 1
+    LIBAI_HAVE_MODEL_LIST_STABLE_REFRESH != 1 || LIBAI_HAVE_TEXT_CAPTURE != 1 || LIBAI_HAVE_TEXT_CAPTURE_TEE != 1 || LIBAI_HAVE_TEXT_METRICS != 1 || LIBAI_HAVE_TEXT_OUTPUT != 1 || LIBAI_HAVE_UTF8_PAGES != 1
 #error Missing public API feature declarations
 #endif
 #include <string.h>
@@ -425,5 +425,17 @@ int main(void)
         libai_text_completion_snapshot(result,&completed,saved,sizeof saved,&stored,&required)!=LIBAI_TEXT_SNAPSHOT_OK ||
         required!=3 || stored.output.text.data!=saved || stored.output.text.len!=2 || stored.scalars!=1 ||
         memcmp(saved,"\xc4\x8d",3) || libai_text_output_reset(&output) || memcmp(saved,"\xc4\x8d",3)) return 127;
+    libai_utf8_page_iterator retained_pages;
+    libai_utf8_page retained_page={0};
+    if (libai_utf8_page_begin(stored.output.text,&retained_pages) ||
+        retained_pages.total.scalars!=1 ||
+        libai_utf8_page_next(&retained_pages,1,&retained_page,&required)!=LIBAI_UTF8_PAGE_SHORT ||
+        required!=2 || retained_pages.byte_offset ||
+        libai_utf8_page_next(&retained_pages,2,&retained_page,&required)!=LIBAI_UTF8_PAGE_OK ||
+        required || retained_page.text.data!=saved || retained_page.text.len!=2 ||
+        retained_page.byte_offset || retained_page.scalar_offset || !retained_page.last ||
+        retained_page.metrics.scalars!=1 || memcmp(retained_page.text.data,"\xc4\x8d",2) ||
+        libai_utf8_page_next(&retained_pages,4,&retained_page,NULL)!=LIBAI_UTF8_PAGE_END ||
+        completion_calls!=1) return 130;
     return ide_provider_result_message(IDE_PROVIDER_OK) == NULL;
 }

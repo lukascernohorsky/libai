@@ -207,6 +207,113 @@ static void output_and_summary(void)
     a=(libai_utf8_summary){{2,0,0,6,0,2},1};
     assert(!libai_utf8_summary_valid(&a));
 }
+/* Presentation uses explicit scalar byte lengths as an independent
+ * reference; the original buffer is not NUL-terminated and contains a
+ * BOM, embedded NUL, a combining accent, emoji, CRLF and final LF. */
+static void page_views(void)
+{
+    const char sample[]={(char)0xef,(char)0xbb,(char)0xbf,'A',0,(char)0xc4,(char)0x8d,
+        (char)0xe2,(char)0x82,(char)0xac,(char)0xf0,(char)0x9f,(char)0x98,(char)0x80,
+        'e',(char)0xcc,(char)0x81,'\r','\n','B','\n'};
+    const size_t widths[]={3,1,1,2,3,4,1,2,1,1,1,1};
+    const size_t count=sizeof widths/sizeof widths[0];
+    libai_utf8_page_iterator it={0};
+    libai_utf8_page page={0};
+    size_t required=99,controls=0;
+    assert(libai_utf8_page_next(&it,4,&page,&required)==LIBAI_UTF8_PAGE_INVALID && !required);
+    assert(!libai_utf8_page_begin((ide_provider_text){0},&it));
+    assert(libai_utf8_page_next(&it,0,&page,&required)==LIBAI_UTF8_PAGE_END && !required);
+    assert(!it.total.text.bytes && !it.total.scalars);
+    for (size_t budget=0;budget<=sizeof sample+3;++budget) {
+        assert(!libai_utf8_page_begin((ide_provider_text){sample,sizeof sample},&it));
+        assert(it.total.text.bytes==sizeof sample && it.total.scalars==count &&
+            it.total.text.lines==2 && it.total.text.line_breaks==2 && it.total.text.ends_with_lf);
+        size_t row=0,offset=0,total_breaks=0;
+        while (row<count) {
+            size_t cap=budget==sizeof sample+3?SIZE_MAX:budget;
+            if (cap<widths[row]) {
+                unsigned char before[sizeof it],displayed[sizeof page];
+                memcpy(before,&it,sizeof it); memcpy(displayed,&page,sizeof page);
+                assert(libai_utf8_page_next(&it,cap,&page,&required)==LIBAI_UTF8_PAGE_SHORT &&
+                    required==widths[row] && !memcmp(before,&it,sizeof it) &&
+                    !memcmp(displayed,&page,sizeof page));
+                /* Retry exactly what was requested, without advancing on
+                 * the short budget or splitting a scalar. */
+                cap=required;
+                ++controls;
+            }
+            size_t bytes=0,next=row;
+            while (next<count && widths[next]<=cap-bytes) bytes+=widths[next++];
+            assert(next>row);
+            libai_utf8_metrics measured;
+            assert(libai_utf8_page_next(&it,cap,&page,&required)==LIBAI_UTF8_PAGE_OK && !required);
+            assert(page.text.data==sample+offset && page.text.len==bytes &&
+                page.byte_offset==offset && page.scalar_offset==row && page.last==(next==count) &&
+                it.byte_offset==offset+bytes && it.scalar_offset==next);
+            assert(!libai_utf8_measure(page.text,&measured));
+            assert(page.metrics.text.bytes==bytes && page.metrics.scalars==next-row &&
+                page.metrics.scalars==measured.scalars && page.metrics.text.lines==measured.text.lines &&
+                page.metrics.text.line_breaks==measured.text.line_breaks &&
+                page.metrics.text.ends_with_lf==measured.text.ends_with_lf);
+            total_breaks+=page.metrics.text.line_breaks;
+            offset+=bytes; row=next;
+            ++controls;
+        }
+        assert(offset==sizeof sample && row==count && total_breaks==it.total.text.line_breaks);
+        unsigned char before[sizeof it],displayed[sizeof page];
+        memcpy(before,&it,sizeof it); memcpy(displayed,&page,sizeof page);
+        assert(libai_utf8_page_next(&it,0,&page,&required)==LIBAI_UTF8_PAGE_END && !required &&
+            !memcmp(before,&it,sizeof it) && !memcmp(displayed,&page,sizeof page));
+        assert(libai_utf8_page_next(&it,SIZE_MAX,&page,NULL)==LIBAI_UTF8_PAGE_END &&
+            !memcmp(before,&it,sizeof it) && !memcmp(displayed,&page,sizeof page));
+        assert(libai_utf8_page_next(&it,3,NULL,&required)==LIBAI_UTF8_PAGE_INVALID &&
+            !required && !memcmp(before,&it,sizeof it));
+        /* An ordinary incomplete text at a fragment boundary is refused
+         * at begin, never advertised as a completed response. */
+        assert(libai_utf8_page_begin((ide_provider_text){sample,1},&it)==-1 && !memcmp(before,&it,sizeof it));
+        assert(libai_utf8_page_begin((ide_provider_text){NULL,1},&it)==-1 && !memcmp(before,&it,sizeof it));
+    }
+    assert(controls>80);
+}
+
+/* The intended use is a long read-only response. Use a genuine 1 MiB
+ * fixture; each returned page is checked independently, and aggregate
+ * bytes/scalars/LF agree with the single full-source measurement. */
+static void large_page_views(void)
+{
+    static char source[1048576];
+    const char unit[]={'A',(char)0xc4,(char)0x8d,(char)0xf0,(char)0x9f,(char)0x98,(char)0x80,'\n'};
+    for (size_t i=0;i<sizeof source;i+=sizeof unit) memcpy(source+i,unit,sizeof unit);
+    for (size_t budget=4095;budget<=4096;++budget) {
+        libai_utf8_page_iterator it;
+        libai_utf8_page page={0};
+        size_t bytes=0,scalars=0,breaks=0,pages=0;
+        assert(!libai_utf8_page_begin((ide_provider_text){source,sizeof source},&it));
+        assert(it.total.scalars==524288 && it.total.text.line_breaks==131072);
+        while (libai_utf8_page_next(&it,budget,&page,NULL)==LIBAI_UTF8_PAGE_OK) {
+            libai_utf8_metrics measured;
+            assert(page.byte_offset==bytes && page.scalar_offset==scalars &&
+                page.text.data==source+bytes && page.text.len<=budget && page.text.len &&
+                !libai_utf8_measure(page.text,&measured) &&
+                page.metrics.scalars==measured.scalars &&
+                page.metrics.text.line_breaks==measured.text.line_breaks);
+            bytes+=page.text.len; scalars+=page.metrics.scalars; breaks+=page.metrics.text.line_breaks;
+            assert(page.last==(bytes==sizeof source));
+            if (bytes<sizeof source) {
+                /* In this independent repeated layout the next scalar
+                 * width is known from the original unit offset. */
+                const size_t pos=bytes%sizeof unit;
+                const size_t width=pos==0 || pos==7?1u:pos==1?2u:pos==3?4u:0u;
+                assert(width && width>budget-page.text.len);
+            }
+            ++pages;
+        }
+        assert(bytes==sizeof source && scalars==it.total.scalars && breaks==it.total.text.line_breaks &&
+            page.last && pages==(budget==4096?256u:257u));
+        assert(libai_utf8_page_next(&it,budget,&page,NULL)==LIBAI_UTF8_PAGE_END);
+    }
+}
+
 int main(void)
 {
     libai_utf8_metrics empty;
@@ -215,5 +322,7 @@ int main(void)
     all_scalars();
     malformed();
     output_and_summary();
+    page_views();
+    large_page_views();
     return 0;
 }
