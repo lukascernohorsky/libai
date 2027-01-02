@@ -1947,6 +1947,27 @@ Nevytváří kopii, nevolá poskytovatele ani nepotřebuje GUI. Text musí po
 dobu pohledů zůstat neměnný; snapshot umožní používat stránky i po resetu
 původního kolektoru.
 
+The first full native qualification of the response-page API succeeded
+on the six Unix-family lanes. Windows stopped at optimized GCC compilation
+of the large-page test (`-Werror=maybe-uninitialized`) before executing it:
+the iterator's initialization through an asserted successful `begin()` was
+not inferred by the compiler. All new iterator and comparison-metric
+fixtures now start with explicit zero state, including the installed
+consumer. The asserted successful initialization, exact 1 MiB page counts,
+metrics and unchanged-on-refusal checks remain mandatory. No production
+API, warning flags, or assertion policy has changed. Local GCC compilation
+with the same C17, warning and release optimization flags and native SDK
+checks passed; a new native Windows result is required.
+
+**Česky:** V první úplné kvalifikaci stránkování prošlo šest unixových
+platforem. Nativní Windows skončily při optimalizovaném překladu nového
+velkého testu s varováním `maybe-uninitialized` jako chybou. Testovací
+iterátor, pomocné metriky a instalovaný spotřebitel mají nyní explicitní
+nulovou inicializaci. Všechny aserce, přesné počty stránek a metrik,
+kontroly odmítnutí i přísné varovné příznaky zůstaly zachovány. Místní
+překlad GCC se stejnými příznaky a kontrola SDK prošly; nové nativní
+ověření Windows je stále nutné.
+
 One explicitly named qualification ref,
 `tests/libai-defensive-qualification-20261231`, can run the new
 instrumented lane before it is on the default branch. Ordinary draft

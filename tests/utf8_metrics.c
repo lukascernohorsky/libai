@@ -245,7 +245,7 @@ static void page_views(void)
             size_t bytes=0,next=row;
             while (next<count && widths[next]<=cap-bytes) bytes+=widths[next++];
             assert(next>row);
-            libai_utf8_metrics measured;
+            libai_utf8_metrics measured={0};
             assert(libai_utf8_page_next(&it,cap,&page,&required)==LIBAI_UTF8_PAGE_OK && !required);
             assert(page.text.data==sample+offset && page.text.len==bytes &&
                 page.byte_offset==offset && page.scalar_offset==row && page.last==(next==count) &&
@@ -285,13 +285,13 @@ static void large_page_views(void)
     const char unit[]={'A',(char)0xc4,(char)0x8d,(char)0xf0,(char)0x9f,(char)0x98,(char)0x80,'\n'};
     for (size_t i=0;i<sizeof source;i+=sizeof unit) memcpy(source+i,unit,sizeof unit);
     for (size_t budget=4095;budget<=4096;++budget) {
-        libai_utf8_page_iterator it;
+        libai_utf8_page_iterator it={0};
         libai_utf8_page page={0};
         size_t bytes=0,scalars=0,breaks=0,pages=0;
         assert(!libai_utf8_page_begin((ide_provider_text){source,sizeof source},&it));
         assert(it.total.scalars==524288 && it.total.text.line_breaks==131072);
         while (libai_utf8_page_next(&it,budget,&page,NULL)==LIBAI_UTF8_PAGE_OK) {
-            libai_utf8_metrics measured;
+            libai_utf8_metrics measured={0};
             assert(page.byte_offset==bytes && page.scalar_offset==scalars &&
                 page.text.data==source+bytes && page.text.len<=budget && page.text.len &&
                 !libai_utf8_measure(page.text,&measured) &&

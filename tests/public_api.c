@@ -425,7 +425,7 @@ int main(void)
         libai_text_completion_snapshot(result,&completed,saved,sizeof saved,&stored,&required)!=LIBAI_TEXT_SNAPSHOT_OK ||
         required!=3 || stored.output.text.data!=saved || stored.output.text.len!=2 || stored.scalars!=1 ||
         memcmp(saved,"\xc4\x8d",3) || libai_text_output_reset(&output) || memcmp(saved,"\xc4\x8d",3)) return 127;
-    libai_utf8_page_iterator retained_pages;
+    libai_utf8_page_iterator retained_pages={0};
     libai_utf8_page retained_page={0};
     if (libai_utf8_page_begin(stored.output.text,&retained_pages) ||
         retained_pages.total.scalars!=1 ||
