@@ -1745,6 +1745,81 @@ umožňují opakovaně použít již změřené části promptu, například sys
 prompt a historii. Kontrolují součty rolí, přetečení a sloučení se sebou;
 nezmění stav při chybě. Nepřekrývání zpráv zajišťuje volající.
 
+### Immutable conversation snapshots / Neměnný snímek konverzace
+
+`LIBAI_HAVE_CONVERSATION_SNAPSHOT` exposes
+`libai_conversation_snapshot_measure()` and
+`libai_conversation_snapshot_copy()` for an ordinary complete message list
+already held by the application. This is separate from saving a single
+completed response. Sizing validates each message as strict UTF-8, reports
+exact content byte/message/scalar totals by role, and computes the required
+count of `ide_provider_message` entries (`prompt.size.messages`) and
+`storage_bytes` (content length plus one convenience NUL per message).
+Metadata and representability of the complete storage requirement are
+checked before reading content. This is not a token estimate or provider
+request-limit check.
+
+Use two independent writable caller-owned buffers for a snapshot: an entry
+array and a text buffer. Each copied entry retains its original role,
+position and explicit byte length, including empty messages and embedded
+NUL. The source and both output buffers, output descriptor and optional
+required output must be disjoint during copying. For example:
+
+```c
+libai_conversation_snapshot saved = {0};
+libai_conversation_snapshot_size needed = {0};
+ide_provider_message entries[32];
+char storage[4096];
+if (!libai_conversation_snapshot_measure(messages, count, &needed) &&
+    needed.prompt.size.messages <= sizeof entries / sizeof entries[0] &&
+    needed.storage_bytes <= sizeof storage &&
+    libai_conversation_snapshot_copy(messages, count, entries,
+        sizeof entries / sizeof entries[0], storage, sizeof storage,
+        &saved, NULL) == LIBAI_CONVERSATION_SNAPSHOT_OK) {
+    /* saved.messages is independent of subsequent edits to messages. */
+}
+```
+
+NULL with zero capacity for either output buffer queries the requirement
+without writing either buffer. For a nonempty result and insufficient
+capacity, `LIBAI_CONVERSATION_SNAPSHOT_SHORT` reports both requirements;
+`LIBAI_CONVERSATION_SNAPSHOT_INVALID` leaves those counts zero. Both
+refusals preserve the previous descriptor and both destination buffers.
+An empty snapshot succeeds without storage. Successful snapshots borrow
+only their new buffers, which the caller must keep readable and unchanged
+for the snapshot and any borrowed pages. Reusing the buffers on the next
+successful copy ends that lifetime. No allocation, I/O, serialization or
+provider calls are performed.
+
+`LIBAI_HAVE_CONVERSATION_SNAPSHOT_PAGE` adds
+`libai_conversation_snapshot_page()` for a read-only bounded message page.
+It returns the actual global offset, original roles and exact text views,
+local byte/message/scalar counts, and whether the end is reached. Offsets
+past the end clamp to the message count; maximum zero yields an empty
+page. A message is never split, nor is the transcript reordered. The
+existing UTF-8 text-page iterator can be used on individual message
+content for a byte-limited presentation. Page views borrow the saved
+snapshot storage and output must be disjoint from it. Invalid arguments
+leave the previous page unchanged. This API has no transport or GUI
+runtime dependency; applications decide how to display or serialize the
+snapshot independently.
+
+**Česky:** `libai_conversation_snapshot_measure()` změří úplný již
+existující seznam zpráv, ověří UTF-8 a vypočte potřebný počet položek i
+bajtů (obsah plus jeden NUL na zprávu). Funkce
+`libai_conversation_snapshot_copy()` vytvoří snímek do dvou samostatných
+bufferů volajícího, přesně se zachováním pořadí, rolí, explicitních délek,
+prázdných zpráv a vložených NUL. Při nedostatečném místě vrátí SHORT a
+požadovanou velikost obou bufferů; při neplatném vstupu INVALID a nulové
+požadavky. V obou případech zůstanou předchozí snímek i oba buffery beze
+změny. Snímek nezávisí na dalších úpravách zdroje, jeho nové buffery
+však musí po dobu všech pohledů zůstat neměnné a platné. Funkce
+`libai_conversation_snapshot_page()` zpřístupní nejvýše zadaný počet
+celých zpráv, skutečný globální offset, metriky po rolích a příznak konce.
+Offset za koncem se omezí na počet zpráv, nulový limit vrátí prázdný
+pohled. Bez alokace, požadavků na poskytovatele, síťové komunikace či
+závislosti na GUI. Výsledek neodvozuje tokeny ani schopnosti poskytovatele.
+
 ### Complete text result / Úplný textový výsledek
 
 `LIBAI_HAVE_TEXT_COMPLETION_EXECUTE` exposes `libai_text_completion_execute` for one explicitly requested chat or stream through the configured provider. It combines complete UTF-8 scalar counts, byte/line metrics, optional capture and provider-reported token counts. A live observer can receive provisional fragments; an incomplete or failed response publishes no final content or statistics. No retry or fallback is implicit. Unicode scalars are neither grapheme clusters nor model tokens.

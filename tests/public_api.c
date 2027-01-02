@@ -15,7 +15,7 @@
 #if LIBAI_HAVE_CONTEXT_USED_PERCENT != 1 || LIBAI_HAVE_CONTEXT_REPORT != 1 || \
     LIBAI_HAVE_CONTEXT_APPEND_PLAN != 1 || LIBAI_HAVE_CONTEXT_SESSION != 1 || \
     LIBAI_HAVE_CONTEXT_SESSION_COMPLETION != 1 || LIBAI_HAVE_CONTEXT_CALIBRATION != 1 || \
-    LIBAI_HAVE_CONTEXT_PROMPT_SIZE != 1 || LIBAI_HAVE_USAGE_SUMMARY != 1 || \
+    LIBAI_HAVE_CONTEXT_PROMPT_SIZE != 1 || LIBAI_HAVE_CONVERSATION_SNAPSHOT != 1 || LIBAI_HAVE_CONVERSATION_SNAPSHOT_PAGE != 1 || LIBAI_HAVE_USAGE_SUMMARY != 1 || \
     LIBAI_HAVE_USAGE_SUMMARY_MERGE != 1 || LIBAI_HAVE_OLLAMA_GENERATION_OPTIONS != 1 || \
     LIBAI_HAVE_OLLAMA_RUNTIME_CONTEXT != 1 || LIBAI_HAVE_OLLAMA_MODEL_CONTEXT != 1 || LIBAI_HAVE_TEXT_METADATA_FRAMES != 1 || LIBAI_HAVE_SAMPLING_OPTIONS != 1 || LIBAI_HAVE_JSON_OBJECT_RESPONSE != 1 || LIBAI_HAVE_STOP_SEQUENCES != 1 || LIBAI_HAVE_COMPLETION_CACHE_DETAILS != 1 || LIBAI_HAVE_LLAMA_GENERATION_OPTIONS != 1 || LIBAI_HAVE_LLAMA_MODELS_DECODE != 1 || \
     LIBAI_HAVE_MODEL_LIST != 1 || LIBAI_HAVE_MODEL_LIST_MEASURE != 1 || \
@@ -339,6 +339,21 @@ int main(void)
         prompt_size.system_bytes!=4 || prompt_size.user_bytes!=2 ||
         prompt_size.assistant_messages!=1 || prompt_size.assistant_bytes!=0)
         return 21;
+    libai_conversation_snapshot conversation={0};
+    libai_conversation_snapshot_size conversation_need={0};
+    ide_provider_message copied_prompt[3]={0};
+    char conversation_bytes[9]={0};
+    libai_conversation_page conversation_page={0};
+    if (libai_conversation_snapshot_copy(prompt,3,NULL,0,NULL,0,&conversation,&conversation_need)!=
+        LIBAI_CONVERSATION_SNAPSHOT_SHORT || conversation.count || conversation_need.storage_bytes!=9 ||
+        libai_conversation_snapshot_copy(prompt,3,copied_prompt,3,conversation_bytes,sizeof conversation_bytes,
+            &conversation,&conversation_need)!=LIBAI_CONVERSATION_SNAPSHOT_OK ||
+        conversation.messages!=copied_prompt || conversation.count!=3 || conversation.size.prompt.scalars!=6 ||
+        memcmp(conversation_bytes,"Help\0Hi\0\0",9) ||
+        libai_conversation_snapshot_page(&conversation,1,2,&conversation_page) ||
+        conversation_page.messages!=copied_prompt+1 || conversation_page.offset!=1 || conversation_page.count!=2 ||
+        conversation_page.size.user_scalars!=2 || conversation_page.size.size.assistant_messages!=1 ||
+        !conversation_page.last) return 131;
     libai_usage_summary separate={0};
     if (libai_usage_summary_add(&separate,(libai_token_usage){10,3,3}) ||
         libai_usage_summary_merge(&summary,&separate) ||

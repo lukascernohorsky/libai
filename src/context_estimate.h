@@ -2,6 +2,7 @@
 #ifndef LIBAI_CONTEXT_ESTIMATE_H
 #define LIBAI_CONTEXT_ESTIMATE_H
 #include <stddef.h>
+#include <string.h>
 #include "token_usage.h"
 #include "provider.h"
 #include "text_metrics.h"
@@ -205,6 +206,141 @@ static inline int libai_context_prompt_utf8_size_merge(libai_context_prompt_utf8
     next.assistant_scalars+=other->assistant_scalars;
     if (!libai_context_prompt_utf8_size_valid(&next)) return -1;
     *p=next;
+    return 0;
+}
+
+#define LIBAI_HAVE_CONVERSATION_SNAPSHOT 1
+/* Local complete conversation snapshot sizing: original message count and
+ * role-specific content bytes/scalars, plus one convenience NUL per copied
+ * message. No wire format, model, runtime or provider request is inferred. */
+typedef struct {
+    libai_context_prompt_utf8_size prompt;
+    size_t storage_bytes;
+} libai_conversation_snapshot_size;
+
+static inline int libai_conversation_snapshot_size_valid(
+    const libai_conversation_snapshot_size *size)
+{
+    return size && libai_context_prompt_utf8_size_valid(&size->prompt) &&
+        size->prompt.size.messages<=SIZE_MAX/sizeof(ide_provider_message) &&
+        size->prompt.size.messages<=SIZE_MAX-size->prompt.size.text_bytes &&
+        size->storage_bytes==size->prompt.size.text_bytes+size->prompt.size.messages;
+}
+
+/* Validate the full list and compute the storage requirement without
+ * copying or allocating. Metadata and terminator overhead are checked
+ * before reading content. Each complete message must be valid UTF-8;
+ * arbitrary order, repeated roles, empty messages and embedded NUL are
+ * supported. The input must describe readable caller-owned storage,
+ * independent of out. Invalid input clears the size output. */
+static inline int libai_conversation_snapshot_measure(
+    const ide_provider_message *messages,size_t count,
+    libai_conversation_snapshot_size *out)
+{
+    if (!out) return -1;
+    *out=(libai_conversation_snapshot_size){0};
+    libai_context_prompt_size bytes={0};
+    if (count>SIZE_MAX/sizeof(ide_provider_message) ||
+        libai_context_measure_prompt(messages,count,&bytes) ||
+        count>SIZE_MAX-bytes.text_bytes) return -1;
+    libai_conversation_snapshot_size measured={0};
+    if (libai_context_measure_prompt_utf8(messages,count,&measured.prompt))
+        return -1;
+    measured.storage_bytes=bytes.text_bytes+count;
+    if (!libai_conversation_snapshot_size_valid(&measured)) return -1;
+    *out=measured;
+    return 0;
+}
+
+/* A published snapshot borrows the caller's independent entry and byte
+ * buffers, never the source conversation. The caller owns both buffers
+ * and must leave them unchanged and readable while any snapshot or page
+ * views remain in use. An empty snapshot has NULL messages and count 0. */
+typedef struct {
+    const ide_provider_message *messages;
+    size_t count;
+    libai_conversation_snapshot_size size;
+} libai_conversation_snapshot;
+
+typedef enum {
+    LIBAI_CONVERSATION_SNAPSHOT_OK, LIBAI_CONVERSATION_SNAPSHOT_SHORT,
+    LIBAI_CONVERSATION_SNAPSHOT_INVALID
+} libai_conversation_snapshot_status;
+
+/* Copy a complete validated message list into caller-owned entry and text
+ * buffers. Publish only after all capacity and input checks pass. Entries
+ * retain the original roles/order, with length-delimited content and one
+ * NUL after each message. An empty message has its own terminator. All
+ * source data, entry/text buffers, output and optional required must be
+ * disjoint and stable during the call. On SHORT or INVALID the buffers
+ * and previous snapshot are unchanged; optional required describes both
+ * capacities on OK/SHORT and is zero on INVALID. Use NULL with zero capacity
+ * for either buffer to query; a zero-count source succeeds without storage.
+ * No allocation, I/O, provider calls, request limits or normalization. */
+static inline libai_conversation_snapshot_status libai_conversation_snapshot_copy(
+    const ide_provider_message *messages,size_t count,
+    ide_provider_message *entries,size_t entry_capacity,
+    char *storage,size_t storage_capacity,
+    libai_conversation_snapshot *out,libai_conversation_snapshot_size *required)
+{
+    if (required) *required=(libai_conversation_snapshot_size){0};
+    if (!out || (!entries && entry_capacity) || (!storage && storage_capacity))
+        return LIBAI_CONVERSATION_SNAPSHOT_INVALID;
+    libai_conversation_snapshot_size measured={0};
+    if (libai_conversation_snapshot_measure(messages,count,&measured))
+        return LIBAI_CONVERSATION_SNAPSHOT_INVALID;
+    if (required) *required=measured;
+    if (entry_capacity<count || storage_capacity<measured.storage_bytes)
+        return LIBAI_CONVERSATION_SNAPSHOT_SHORT;
+    /* The complete list is already validated and sized. Copying these
+     * independent, sufficient buffers needs no more fallible operations. */
+    size_t offset=0;
+    for (size_t i=0;i<count;++i) {
+        ide_provider_text text=messages[i].content;
+        if (text.len) memcpy(storage+offset,text.data,text.len);
+        storage[offset+text.len]='\0';
+        entries[i]=(ide_provider_message){messages[i].role,{storage+offset,text.len}};
+        offset+=text.len+1;
+    }
+    *out=(libai_conversation_snapshot){count?entries:NULL,count,measured};
+    return LIBAI_CONVERSATION_SNAPSHOT_OK;
+}
+
+#define LIBAI_HAVE_CONVERSATION_SNAPSHOT_PAGE 1
+/* Read-only message page in the snapshot's original order. The page's
+ * local metrics cover just these complete messages; use snapshot.size
+ * for whole-conversation totals. offset is the global message index. */
+typedef struct {
+    const ide_provider_message *messages;
+    size_t offset,count;
+    libai_context_prompt_utf8_size size;
+    int last;
+} libai_conversation_page;
+
+/* Borrow at most maximum complete messages starting at offset, without
+ * copying them, and measure only that page's local content. Bounds past
+ * the end clamp to snapshot.count; maximum zero yields an empty page.
+ * An empty page has NULL messages. last indicates the end of the snapshot
+ * is reached, even for an empty/out-of-range page. Input snapshot and
+ * backing storage must be the immutable output of snapshot_copy. Page
+ * lifetime is the same as the snapshot. Output must be independent of the
+ * snapshot and its buffers. Invalid input leaves out unchanged; no provider
+ * access, role reordering, selection or persistent cursor. */
+static inline int libai_conversation_snapshot_page(
+    const libai_conversation_snapshot *snapshot,size_t offset,size_t maximum,
+    libai_conversation_page *out)
+{
+    if (!out || !snapshot || !libai_conversation_snapshot_size_valid(&snapshot->size) ||
+        snapshot->count!=snapshot->size.prompt.size.messages ||
+        ((snapshot->messages==NULL)!=(snapshot->count==0))) return -1;
+    libai_conversation_page page={0};
+    page.offset=offset<snapshot->count?offset:snapshot->count;
+    size_t available=snapshot->count-page.offset;
+    page.count=maximum<available?maximum:available;
+    if (page.count) page.messages=snapshot->messages+page.offset;
+    page.last=page.count==available;
+    if (libai_context_measure_prompt_utf8(page.messages,page.count,&page.size)) return -1;
+    *out=page;
     return 0;
 }
 
